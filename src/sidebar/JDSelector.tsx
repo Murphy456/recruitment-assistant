@@ -16,8 +16,12 @@ const JDSelector: React.FC<JDSelectorProps> = ({ jds, activeJD, onSelect, onMana
   return (
     <div className="jd-selector">
       <div className="jd-selector-header">
-        <label>当前职位画像</label>
+        <label>职位画像</label>
         <button className="manage-btn" onClick={onManage} title="管理职位画像">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px' }}>
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          </svg>
           管理
         </button>
       </div>
@@ -28,7 +32,7 @@ const JDSelector: React.FC<JDSelectorProps> = ({ jds, activeJD, onSelect, onMana
           onSelect(jd || null);
         }}
       >
-        <option value="">请选择职位画像</option>
+        <option value="">选择职位画像...</option>
         {jds.map((jd) => (
           <option key={jd.id} value={jd.id}>
             {jd.name}

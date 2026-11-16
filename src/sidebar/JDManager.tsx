@@ -39,9 +39,20 @@ const JDManager: React.FC<JDManagerProps> = ({ onBack }) => {
   return (
     <div className="jd-manager">
       <div className="jd-manager-header">
-        <button className="back-btn" onClick={onBack}>← 返回</button>
-        <h3>职位画像管理</h3>
-        <button className="add-btn" onClick={handleCreate}>+ 新建</button>
+        <button className="back-btn" onClick={onBack}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+          返回
+        </button>
+        <h3>职位画像</h3>
+        <button className="add-btn" onClick={handleCreate}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px' }}>
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          新建
+        </button>
       </div>
 
       {isCreating ? (
@@ -65,6 +76,10 @@ const JDManager: React.FC<JDManagerProps> = ({ onBack }) => {
         <div className="jd-list">
           {jds.length === 0 ? (
             <div className="empty-state">
+              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--ra-text-faint)', marginBottom: '12px' }}>
+                <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+              </svg>
               <p>暂无职位画像</p>
               <p className="hint">点击"新建"创建第一个职位画像</p>
             </div>
@@ -79,20 +94,31 @@ const JDManager: React.FC<JDManagerProps> = ({ onBack }) => {
                   {activeJD?.id === jd.id && <span className="active-badge">当前</span>}
                 </div>
                 <div className="jd-card-info">
-                  <span>匹配次数: {jd.matchCount}</span>
-                  <span>创建于: {new Date(jd.createdAt).toLocaleDateString()}</span>
+                  <span>匹配 {jd.matchCount} 次</span>
+                  <span>{new Date(jd.createdAt).toLocaleDateString()}</span>
                 </div>
                 <div className="jd-card-actions">
                   <button className="select-btn" onClick={() => handleSelect(jd)}>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px' }}>
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
                     选择
                   </button>
                   <button className="edit-btn" onClick={() => handleEdit(jd)}>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px' }}>
+                      <path d="M12 20h9"></path>
+                      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                    </svg>
                     编辑
                   </button>
                   <button
                     className="delete-btn"
                     onClick={() => setShowDeleteConfirm(jd.id)}
                   >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px' }}>
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
                     删除
                   </button>
                 </div>
@@ -101,7 +127,7 @@ const JDManager: React.FC<JDManagerProps> = ({ onBack }) => {
                   <div className="delete-confirm">
                     <p>确定删除此职位画像？</p>
                     <div className="confirm-actions">
-                      <button onClick={() => handleDelete(jd.id)}>确认</button>
+                      <button onClick={() => handleDelete(jd.id)} style={{ background: 'var(--ra-error)', color: 'white' }}>确认删除</button>
                       <button onClick={() => setShowDeleteConfirm(null)}>取消</button>
                     </div>
                   </div>
@@ -221,7 +247,14 @@ const JDEditor: React.FC<JDEditorProps> = ({ initialData, onSave, onCancel }) =>
       </div>
 
       <div className="editor-actions">
-        <button className="save-btn" onClick={handleSave}>保存</button>
+        <button className="save-btn" onClick={handleSave}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+            <polyline points="7 3 7 8 15 8"></polyline>
+          </svg>
+          保存
+        </button>
         <button className="cancel-btn" onClick={onCancel}>取消</button>
       </div>
     </div>

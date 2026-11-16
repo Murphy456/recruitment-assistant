@@ -67,7 +67,10 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
     <div className="candidate-detail">
       <div className="detail-header">
         <button className="back-btn" onClick={onBack}>
-          ← 返回
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+          返回
         </button>
       </div>
 
@@ -96,7 +99,20 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
                 onClick={handleAnalyze}
                 disabled={analyzing}
               >
-                {analyzing ? '分析中...' : '详细分析'}
+                {analyzing ? (
+                  <>
+                    <span className="ra-loading" style={{ marginRight: '6px' }}></span>
+                    分析中
+                  </>
+                ) : (
+                  <>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
+                      <circle cx="11" cy="11" r="8"></circle>
+                      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    详细分析
+                  </>
+                )}
               </button>
             )}
           </div>
@@ -163,6 +179,11 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
             </div>
           ) : (
             <div className="no-result">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--ra-text-faint)', marginBottom: '8px' }}>
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
               <p>请选择职位画像并进行分析</p>
             </div>
           )}
@@ -176,7 +197,22 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
           onClick={handleSendGreeting}
           disabled={candidate.status === 'sent'}
         >
-          {candidate.status === 'sent' ? '已发送' : '发送招呼'}
+          {candidate.status === 'sent' ? (
+            <>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+              已发送
+            </>
+          ) : (
+            <>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+              发送招呼
+            </>
+          )}
         </button>
       </div>
     </div>
