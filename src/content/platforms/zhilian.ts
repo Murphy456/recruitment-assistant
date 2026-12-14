@@ -4,7 +4,7 @@
 
 import { PlatformAdapter, PlatformConfig } from '../../types/platform';
 import { ResumeData, WorkExperience } from '../../types/resume';
-import { waitForElement, safeExtractText } from '../utils/dom';
+import { waitForValue, safeExtractText } from '../utils/dom';
 
 const ZHILIAN_CONFIG: PlatformConfig = {
   name: 'zhilian',
@@ -35,6 +35,9 @@ const ZHILIAN_CONFIG: PlatformConfig = {
 export class ZhilianAdapter implements PlatformAdapter {
   name = 'zhilian';
   private config = ZHILIAN_CONFIG;
+  private items = new Map<string, { element: HTMLElement; resume: ResumeData }>();
+  private detail: Element | null = null;
+  private activeResumeId?: string;
 
   isTargetPage(url: string): boolean {
     // 支持的页面路径
@@ -46,7 +49,7 @@ export class ZhilianAdapter implements PlatformAdapter {
     try {
       const urlObj = new URL(url);
       // 检查是否是智联招聘域名
-      if (!urlObj.hostname.endsWith('zhaopin.com')) {
+      if (!(urlObj.hostname === 'zhaopin.com' || urlObj.hostname.endsWith('.zhaopin.com'))) {
         return false;
       }
       // 检查是否是支持的页面路径
@@ -59,25 +62,26 @@ export class ZhilianAdapter implements PlatformAdapter {
 
   extractListItems(): Array<{
     element: HTMLElement;
-    basicInfo: Partial<ResumeData>;
+    basicInfo: ResumeData;
   }> {
     const items: Array<{
       element: HTMLElement;
-      basicInfo: Partial<ResumeData>;
+      basicInfo: ResumeData;
     }> = [];
 
     const itemElements = document.querySelectorAll(this.config.selectors.listPage.item);
 
-    itemElements.forEach((el, index) => {
+    this.items.clear();
+    itemElements.forEach((el) => {
       const name = safeExtractText(el.querySelector(this.config.selectors.listPage.name));
       const position = safeExtractText(el.querySelector(this.config.selectors.listPage.position));
       const experience = safeExtractText(el.querySelector(this.config.selectors.listPage.experience));
       const education = safeExtractText(el.querySelector(this.config.selectors.listPage.education));
 
-      items.push({
+      const item: { element: HTMLElement; basicInfo: ResumeData } = {
         element: el as HTMLElement,
         basicInfo: {
-          id: `zhilian-${index}-${Date.now()}`,
+          id: this.getResumeId(el),
           source: 'zhilian',
           sourceUrl: window.location.href,
           basic: {
@@ -100,14 +104,16 @@ export class ZhilianAdapter implements PlatformAdapter {
           selfEvaluation: '',
           extractedAt: new Date(),
         },
-      });
+      };
+      items.push(item);
+      this.items.set(item.basicInfo.id, { element: item.element, resume: item.basicInfo });
     });
 
     return items;
   }
 
   extractResumeDetail(): ResumeData {
-    const container = document.querySelector(this.config.selectors.detailPage.container);
+    const container = this.detail?.isConnected ? this.detail : document.querySelector(this.config.selectors.detailPage.container);
 
     if (!container) {
       throw new Error('未找到简历详情容器');
@@ -130,7 +136,8 @@ export class ZhilianAdapter implements PlatformAdapter {
     const selfEvaluation = safeExtractText(evaluationEl);
 
     return {
-      id: `zhilian-${Date.now()}`,
+      id: this.getResumeId(container, true).startsWith('zhilian-local-') && this.detail === container
+        ? this.activeResumeId || this.getResumeId(container, true) : this.getResumeId(container, true),
       source: 'zhilian',
       sourceUrl: window.location.href,
       basic,
@@ -146,46 +153,71 @@ export class ZhilianAdapter implements PlatformAdapter {
     };
   }
 
-  async sendMessage(message: string): Promise<boolean> {
-    try {
-      // 等待消息按钮出现
-      const button = await waitForElement(this.config.selectors.message.button, 5000);
-      if (!button) {
-        console.error('未找到消息按钮');
-        return false;
-      }
+  private getResumeId(element: Element, includePage = false): string {
+    const link = element.querySelector<HTMLAnchorElement>('a[href*="resumeNumber="]');
+    const linked = link ? new URL(link.href, window.location.href).searchParams.get('resumeNumber') : null;
+    const raw = element.getAttribute('data-resume-id') || element.getAttribute('data-resume-number') || linked ||
+      (includePage ? new URL(window.location.href).searchParams.get('resumeNumber') : null);
+    if (raw) return 'zhilian-' + raw;
+    let hash = 2166136261;
+    const text = ['.name', '.position', '.experience', '.education'].map(selector => safeExtractText(element.querySelector(selector))).join('|');
+    for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+    return 'zhilian-local-' + (hash >>> 0).toString(36);
+  }
 
-      // 点击打开聊天窗口
-      (button as HTMLElement).click();
-
-      // 等待输入框
-      const input = await waitForElement(this.config.selectors.message.input, 3000);
-      if (!input) {
-        console.error('未找到消息输入框');
-        return false;
-      }
-
-      // 填入消息
-      const inputEl = input as HTMLTextAreaElement;
-      inputEl.value = message;
-      inputEl.dispatchEvent(new Event('input', { bubbles: true }));
-
-      // 等待发送按钮
-      await new Promise((r) => setTimeout(r, 500));
-      const sendBtn = await waitForElement(this.config.selectors.message.send, 2000);
-      if (!sendBtn) {
-        console.error('未找到发送按钮');
-        return false;
-      }
-
-      // 点击发送
-      (sendBtn as HTMLElement).click();
-
-      return true;
-    } catch (error) {
-      console.error('发送消息失败:', error);
-      return false;
+  async loadResumeDetail(resume: ResumeData): Promise<ResumeData> {
+    const matches = (container: Element) => {
+      if (container.hasAttribute('hidden') || container.getAttribute('aria-hidden') === 'true') return false;
+      const hasIdentity = container.hasAttribute('data-resume-id') || container.hasAttribute('data-resume-number') ||
+        new URL(window.location.href).searchParams.has('resumeNumber');
+      if (hasIdentity) return this.getResumeId(container, true) === resume.id;
+      const name = safeExtractText(container.querySelector('.basic-info .name'));
+      const sameName = [...this.items.values()].filter(item => item.resume.basic.name === resume.basic.name);
+      return !!name && name === resume.basic.name && sameName.length <= 1;
+    };
+    const find = () => [...document.querySelectorAll(this.config.selectors.detailPage.container)].find(matches);
+    if (!find()) {
+      const item = this.items.get(resume.id);
+      if (!item?.element.isConnected) throw new Error('未找到该候选人的简历，请刷新列表后重试');
+      (item.element.querySelector<HTMLElement>('.name') || item.element).click();
     }
+    const container = await waitForValue(find, 5000);
+    if (!container) throw new Error('无法确认该候选人的简历详情，请在平台打开对应简历后重试');
+    this.detail = container;
+    this.activeResumeId = resume.id;
+    const detail = this.extractResumeDetail();
+    return {
+      ...detail,
+      basic: { ...resume.basic, ...Object.fromEntries(Object.entries(detail.basic).filter(([, value]) => value !== '' && value !== 0)) },
+      intention: { ...resume.intention, ...Object.fromEntries(Object.entries(detail.intention).filter(([, value]) => value !== '')) },
+    };
+  }
+
+  async sendMessage(message: string, resumeId?: string): Promise<boolean> {
+    if (!resumeId) throw new Error('缺少候选人信息');
+    const resume = this.items.get(resumeId)?.resume || this.extractResumeDetail();
+    if (resume.id !== resumeId) throw new Error('当前简历与所选候选人不一致');
+    await this.loadResumeDetail(resume);
+    const button = this.detail?.querySelector<HTMLElement>(this.config.selectors.message.button) ||
+      this.items.get(resumeId)?.element.querySelector<HTMLElement>(this.config.selectors.message.button);
+    if (!button) throw new Error('未找到该候选人的聊天按钮');
+    button.click();
+    const input = await waitForValue(() =>
+      this.detail?.querySelector<HTMLTextAreaElement>(this.config.selectors.message.input) ||
+      document.querySelector<HTMLTextAreaElement>(this.config.selectors.message.input), 3000);
+    if (!input) throw new Error('未找到聊天输入框');
+    const setter = Object.getOwnPropertyDescriptor(input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value')?.set;
+    if (setter) setter.call(input, message); else input.value = message;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    const send = await waitForValue(() =>
+      this.detail?.querySelector<HTMLButtonElement>(this.config.selectors.message.send) ||
+      document.querySelector<HTMLButtonElement>(this.config.selectors.message.send), 2000);
+    if (!send || send.disabled) throw new Error('发送按钮不可用');
+    send.click();
+    const confirmed = await waitForValue(() => input.isConnected && input.value === '' ? true : undefined, 3000);
+    if (!confirmed) throw new Error('页面未确认发送成功，请检查聊天记录后再操作');
+    return true;
   }
 
   checkLoginStatus(): boolean {

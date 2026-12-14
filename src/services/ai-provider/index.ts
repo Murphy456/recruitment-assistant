@@ -32,7 +32,10 @@ export class OpenAICompatibleProvider implements AIProvider {
   }
 
   private getBaseUrl(): string {
+    if (this.config.proxy?.enabled) return this.config.proxy.address.replace(/\/+$/, '');
     switch (this.config.provider) {
+      case 'deepseek':
+        return 'https://api.deepseek.com';
       case 'openai':
         return 'https://api.openai.com/v1';
       case 'qwen':
@@ -42,7 +45,7 @@ export class OpenAICompatibleProvider implements AIProvider {
       case 'moonshot':
         return 'https://api.moonshot.cn/v1';
       case 'custom':
-        return this.config.customBaseUrl || 'https://api.openai.com/v1';
+        return (this.config.customBaseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
       default:
         return this.config.proxy?.enabled
           ? this.config.proxy.address
@@ -70,7 +73,9 @@ export class OpenAICompatibleProvider implements AIProvider {
         messages,
         temperature: 0.7,
         max_tokens: 2000,
+        ...(this.config.provider === 'deepseek' ? { thinking: { type: 'disabled' } } : {}),
       }),
+      signal: AbortSignal.timeout(60000),
     });
 
     if (!response.ok) {
@@ -95,6 +100,8 @@ export class OpenAICompatibleProvider implements AIProvider {
 export class AIService {
   private provider: AIProvider | null = null;
 
+  constructor(private transport?: (messages: ChatMessage[]) => Promise<string>) {}
+
   setConfig(config: AIConfig) {
     this.provider = new OpenAICompatibleProvider(config);
   }
@@ -107,6 +114,8 @@ export class AIService {
     if (!this.provider) {
       throw new Error('AI 服务未初始化');
     }
+    if (!this.provider.isConfigured()) throw new Error('请先在设置中填写 API Key');
+    if (this.transport) return this.transport(messages);
     return this.provider.chat(messages);
   }
 
@@ -116,4 +125,10 @@ export class AIService {
 }
 
 // 单例实例
-export const aiService = new AIService();
+export const aiService = new AIService(async (messages) => {
+  const response = await chrome.runtime.sendMessage({ type: 'AI_CHAT', payload: { messages } });
+  if (!response?.success || typeof response.content !== 'string') {
+    throw new Error(response?.error || 'AI 服务无响应');
+  }
+  return response.content;
+});

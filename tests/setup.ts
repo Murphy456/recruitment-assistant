@@ -12,8 +12,10 @@ const chromeMock = {
       set: vi.fn().mockResolvedValue(undefined),
       clear: vi.fn().mockResolvedValue(undefined),
     },
+    onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
   },
   runtime: {
+    onInstalled: { addListener: vi.fn() },
     sendMessage: vi.fn().mockResolvedValue({ success: true }),
     onMessage: {
       addListener: vi.fn(),

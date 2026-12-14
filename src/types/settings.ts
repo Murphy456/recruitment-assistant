@@ -11,7 +11,7 @@ export interface Settings {
 }
 
 export interface AIConfig {
-  provider: 'openai' | 'qwen' | 'zhipu' | 'moonshot' | 'custom';
+  provider: 'deepseek' | 'openai' | 'qwen' | 'zhipu' | 'moonshot' | 'custom';
   model: string;
   apiKey: string;
   customBaseUrl?: string;
@@ -54,8 +54,8 @@ export interface PrivacyConfig {
 
 export const DEFAULT_SETTINGS: Settings = {
   ai: {
-    provider: 'qwen',
-    model: 'qwen-plus',
+    provider: 'deepseek',
+    model: 'deepseek-flash',
     apiKey: '',
     customBaseUrl: '',
   },
@@ -87,3 +87,16 @@ export const DEFAULT_SETTINGS: Settings = {
     enableLogging: true,
   },
 };
+
+/** 兼容旧版本保存的局部设置，避免新增字段缺失。 */
+export function mergeSettings(saved?: Partial<Settings>): Settings {
+  return {
+    ai: { ...DEFAULT_SETTINGS.ai, ...saved?.ai },
+    match: { ...DEFAULT_SETTINGS.match, ...saved?.match,
+      scoringRuleDefault: { ...DEFAULT_SETTINGS.match.scoringRuleDefault, ...saved?.match?.scoringRuleDefault } },
+    send: { ...DEFAULT_SETTINGS.send, ...saved?.send },
+    display: { ...DEFAULT_SETTINGS.display, ...saved?.display,
+      scoreColors: { ...DEFAULT_SETTINGS.display.scoreColors, ...saved?.display?.scoreColors } },
+    privacy: { ...DEFAULT_SETTINGS.privacy, ...saved?.privacy },
+  };
+}

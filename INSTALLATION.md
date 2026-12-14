@@ -66,7 +66,8 @@ node -v
 
 | 提供商 | 获取 API Key 地址 |
 |--------|-------------------|
-| 通义千问（推荐） | https://dashscope.console.aliyun.com/ |
+| DeepSeek（默认） | https://platform.deepseek.com/ |
+| 通义千问 | https://dashscope.console.aliyun.com/ |
 | OpenAI | https://platform.openai.com/api-keys |
 | 智谱 AI | https://open.bigmodel.cn/ |
 | Moonshot | https://platform.moonshot.cn/ |
@@ -74,7 +75,7 @@ node -v
 ### 3. 填写配置
 
 1. 选择 **提供商**
-2. 填写 **模型名称**（通义千问推荐：`qwen-plus`）
+2. 填写 **模型名称**（DeepSeek 默认：`deepseek-flash`）
 3. 填写 **API Key**
 4. 配置会自动保存
 
@@ -168,7 +169,7 @@ node -v
 ## 七、安全说明
 
 - API Key 仅存储在本地浏览器中
-- 简历数据不会上传到第三方服务器
+- 主动分析时，脱敏后的简历文本会发送给你选择的 AI 服务提供商
 - 建议定期更换 API Key
 
 ---

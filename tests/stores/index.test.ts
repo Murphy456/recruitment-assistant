@@ -16,6 +16,7 @@ vi.mock('../../src/services/storage', () => ({
     getAllJDs: vi.fn().mockResolvedValue([]),
     deleteJD: vi.fn().mockResolvedValue(undefined),
     saveMatchResult: vi.fn().mockResolvedValue(undefined),
+    saveResume: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

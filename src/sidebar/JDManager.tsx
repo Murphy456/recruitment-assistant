@@ -5,6 +5,7 @@
 import React, { useState } from 'react';
 import { JDProfile } from '../types/jd';
 import { useJDStore } from '../stores/jds';
+import { useSettingsStore } from '../stores/settings';
 
 interface JDManagerProps {
   onBack: () => void;
@@ -167,15 +168,15 @@ const JDEditor: React.FC<JDEditorProps> = ({ initialData, onSave, onCancel }) =>
       requirements: {
         education,
         experience,
-        major: [],
-        salary: { min: 0, max: 0 },
+        major: initialData?.requirements.major || [],
+        salary: initialData?.requirements.salary || { min: 0, max: 0 },
         skills: skills.split(',').map(s => s.trim()).filter(Boolean),
-        plus: [],
-        exclude: [],
+        plus: initialData?.requirements.plus || [],
+        exclude: initialData?.requirements.exclude || [],
       },
       scoringRule: {
-        mode: 'simple',
-        strictness: 'medium',
+        ...useSettingsStore.getState().settings.match.scoringRuleDefault,
+        ...initialData?.scoringRule,
       },
       messageTemplate: messageTemplate.trim(),
     });

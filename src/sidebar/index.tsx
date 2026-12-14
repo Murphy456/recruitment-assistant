@@ -26,37 +26,53 @@ const Sidebar: React.FC<SidebarProps> = ({ adapter }) => {
 
   const { jds, activeJD, loadJDs } = useJDStore();
   const { candidates, selectedCandidate, selectCandidate, setCandidates } = useCandidateStore();
-  const { loadSettings } = useSettingsStore();
+  const { loadSettings, settings } = useSettingsStore();
 
   // 初始化
   useEffect(() => {
     loadSettings();
     loadJDs();
+    const onSettingsChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && changes.settings) void loadSettings();
+    };
+    chrome.storage.onChanged.addListener(onSettingsChanged);
+    return () => chrome.storage.onChanged.removeListener(onSettingsChanged);
   }, [loadSettings, loadJDs]);
 
   // 监听页面变化，提取简历
   useEffect(() => {
     const handleRouteChange = () => {
-      extractResumes();
+      try {
+        const items = adapter.extractListItems();
+        if (items.length) setCandidates(items.map(item => item.basicInfo));
+        else {
+          try { setCandidates([adapter.extractResumeDetail()]); }
+          catch { setCandidates([]); }
+        }
+      } catch (error) { console.error('提取简历失败:', error); }
     };
 
     window.addEventListener('routeChange', handleRouteChange);
-    extractResumes();
+    handleRouteChange();
+    const toggleSidebar = () => setCollapsed(value => !value);
+    window.addEventListener('toggleSidebar', toggleSidebar);
 
     return () => {
       window.removeEventListener('routeChange', handleRouteChange);
+      window.removeEventListener('toggleSidebar', toggleSidebar);
     };
-  }, [adapter]);
+  }, [adapter, setCandidates]);
 
-  const extractResumes = () => {
-    try {
-      const items = adapter.extractListItems();
-      const resumes = items.map((item) => item.basicInfo as any);
-      setCandidates(resumes);
-    } catch (error) {
-      console.error('提取简历失败:', error);
+  useEffect(() => {
+    const container = document.getElementById('recruitment-assistant-sidebar');
+    container?.classList.toggle('collapsed', collapsed);
+    if (container) {
+      container.style.width = collapsed ? '48px' : settings.display.sidebarWidth + 'px';
+      container.style.setProperty('--ra-success', settings.display.scoreColors.high);
+      container.style.setProperty('--ra-warning', settings.display.scoreColors.medium);
+      container.style.setProperty('--ra-error', settings.display.scoreColors.low);
     }
-  };
+  }, [collapsed, settings.display.sidebarWidth, settings.display.scoreColors]);
 
   if (collapsed) {
     return (
@@ -91,6 +107,7 @@ const Sidebar: React.FC<SidebarProps> = ({ adapter }) => {
             <CandidateList
               candidates={candidates}
               activeJD={activeJD}
+              adapter={adapter}
               onSelect={(c) => {
                 selectCandidate(c);
                 setViewMode('detail');

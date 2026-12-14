@@ -2,12 +2,12 @@
  * Options 页面脚本
  */
 
-import { Settings, DEFAULT_SETTINGS } from '../types/settings';
+import { Settings, mergeSettings } from '../types/settings';
 
 // 加载设置
 async function loadSettings(): Promise<void> {
   const result = await chrome.storage.local.get('settings');
-  const settings: Settings = result.settings || DEFAULT_SETTINGS;
+  const settings = mergeSettings(result.settings);
 
   // AI 配置
   (document.getElementById('aiProvider') as HTMLSelectElement).value = settings.ai.provider;
@@ -53,6 +53,7 @@ function updateCustomUrlVisibility(provider: string): void {
 
 // 保存设置
 async function saveSettings(): Promise<void> {
+  const current = mergeSettings((await chrome.storage.local.get('settings')).settings);
   const settings: Settings = {
     ai: {
       provider: (document.getElementById('aiProvider') as HTMLSelectElement).value as Settings['ai']['provider'],
@@ -79,20 +80,22 @@ async function saveSettings(): Promise<void> {
       dailyLimit: parseInt((document.getElementById('dailyLimit') as HTMLInputElement).value, 10),
       minInterval: parseInt((document.getElementById('minInterval') as HTMLInputElement).value, 10),
       maxInterval: parseInt((document.getElementById('maxInterval') as HTMLInputElement).value, 10),
-      maxRetry: 5,
+      maxRetry: current.send.maxRetry,
     },
     display: {
-      scoreColors: DEFAULT_SETTINGS.display.scoreColors,
+      scoreColors: current.display.scoreColors,
       showTags: (document.getElementById('showTags') as HTMLInputElement).checked,
       showReason: (document.getElementById('showReason') as HTMLInputElement).checked,
-      sidebarWidth: 320,
+      sidebarWidth: current.display.sidebarWidth,
     },
-    privacy: {
-      enableSanitization: true,
-      enableLogging: true,
-    },
+    privacy: current.privacy,
   };
 
+  const valid = [settings.match.defaultThreshold, settings.send.dailyLimit, settings.send.minInterval, settings.send.maxInterval].every(Number.isFinite);
+  if (!valid || settings.match.defaultThreshold < 0 || settings.match.defaultThreshold > 100 || settings.send.dailyLimit < 1 || settings.send.minInterval < 0 || settings.send.maxInterval < settings.send.minInterval) {
+    alert('请检查匹配阈值、发送上限和发送间隔');
+    return;
+  }
   await chrome.storage.local.set({ settings });
 
   // 显示提示
@@ -106,7 +109,9 @@ document.getElementById('saveBtn')?.addEventListener('click', saveSettings);
 
 // 监听提供商变化
 document.getElementById('aiProvider')?.addEventListener('change', (e) => {
-  updateCustomUrlVisibility((e.target as HTMLSelectElement).value);
+  const provider = (e.target as HTMLSelectElement).value;
+  updateCustomUrlVisibility(provider);
+  (document.getElementById('aiModel') as HTMLInputElement).value = provider === 'deepseek' ? 'deepseek-flash' : provider === 'qwen' ? 'qwen-plus' : '';
 });
 
 // 初始化

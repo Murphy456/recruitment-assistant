@@ -6,6 +6,9 @@ import { ResumeData } from '../types/resume';
 import { JDProfile } from '../types/jd';
 import { MatchResult, QuickMatchResult, ConditionMatch } from '../types/match';
 import { aiService } from './ai-provider';
+import { parseMatchResult } from '../utils/match-result';
+import { mergeSettings } from '../types/settings';
+import { sanitizeResume, removeSensitiveInfo } from '../utils/sanitizer';
 
 /**
  * 快速匹配（本地规则）
@@ -65,7 +68,11 @@ export async function detailedMatch(
   resume: ResumeData,
   jd: JDProfile
 ): Promise<MatchResult> {
-  const prompt = buildMatchPrompt(resume, jd);
+  const stored = await chrome.storage.local.get('settings');
+  const settings = mergeSettings(stored.settings);
+  const prompt = settings.privacy.enableSanitization
+    ? removeSensitiveInfo(buildMatchPrompt(sanitizeResume(resume), jd))
+    : buildMatchPrompt(resume, jd);
 
   try {
     const response = await aiService.chat([
@@ -107,21 +114,19 @@ export async function detailedMatch(
     ]);
 
     // 解析 JSON 响应
-    const result = JSON.parse(response);
-    return result as MatchResult;
+    return parseMatchResult(response);
   } catch (error) {
-    console.error('AI 匹配分析失败:', error);
-    // 返回默认结果
-    return getDefaultMatchResult();
+    throw error instanceof Error ? error : new Error('AI 分析失败，请重试');
   }
 }
 
 function checkEducation(actual: string, required: string): ConditionMatch {
+  if (!required.trim() || required === '不限') return { match: true, reason: '学历不限' };
   const levels = ['高中', '大专', '本科', '硕士', '博士'];
   const actualIndex = levels.findIndex((l) => actual.includes(l));
   const requiredIndex = levels.findIndex((l) => required.includes(l));
 
-  if (actualIndex >= requiredIndex) {
+  if (actualIndex >= 0 && requiredIndex >= 0 && actualIndex >= requiredIndex) {
     return { match: true, reason: `学历${actual}符合要求` };
   }
   return { match: false, reason: `学历${actual}低于要求${required}` };
@@ -133,6 +138,10 @@ function buildMatchPrompt(resume: ResumeData, jd: JDProfile): string {
 
 ## 职位描述
 ${jd.content}
+
+## 评分规则
+${JSON.stringify(jd.scoringRule)}
+请根据评分模式、严格程度和各维度权重评分。
 
 ## 职位要求
 - 学历：${jd.requirements.education}
@@ -170,33 +179,4 @@ ${resume.selfEvaluation}
 
 请给出详细的匹配分析。
 `;
-}
-
-function getDefaultMatchResult(): MatchResult {
-  return {
-    score: 0,
-    hardConditions: {
-      education: { match: false, reason: '分析失败' },
-      experience: { match: false, reason: '分析失败' },
-      major: { match: false, reason: '分析失败' },
-    },
-    workMatch: {
-      score: 0,
-      highlights: [],
-      gaps: ['AI分析失败，请重试'],
-    },
-    skillMatch: {
-      score: 0,
-      matched: [],
-      missing: [],
-    },
-    overall: {
-      score: 0,
-      impression: '分析失败',
-    },
-    tags: ['分析失败'],
-    recommendReason: 'AI分析失败，请检查配置后重试',
-    concerns: ['无法完成匹配分析'],
-    interviewQuestions: [],
-  };
 }

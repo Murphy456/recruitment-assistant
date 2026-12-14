@@ -1,76 +1,99 @@
-/**
- * Content Script 入口
- * 注入到招聘平台页面，负责简历提取和侧边栏渲染
- */
-
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import Sidebar from '../sidebar';
 import { createSidebarContainer } from './utils/dom';
+import { ZhilianAdapter } from './platforms/zhilian';
 import './styles/main.css';
 
-// 平台适配器
-import { ZhilianAdapter } from './platforms/zhilian';
-
 const adapters = [new ZhilianAdapter()];
+let stopCurrent: (() => void) | undefined;
 
-// 检测当前平台
-function detectPlatform() {
-  const url = window.location.href;
-  return adapters.find((adapter) => adapter.isTargetPage(url));
-}
+function mount() {
+  let root: ReactDOM.Root | undefined;
+  let adapter: ZhilianAdapter | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
-// 初始化
-function init() {
-  const adapter = detectPlatform();
-  if (!adapter) {
-    console.log('当前页面不在支持的招聘平台范围内');
-    return;
-  }
+  const refresh = () => {
+    const detected = adapters.find(item => item.isTargetPage(window.location.href));
+    if (!detected) {
+      root?.unmount();
+      document.getElementById('recruitment-assistant-sidebar')?.remove();
+      root = undefined;
+      adapter = undefined;
+      return;
+    }
+    adapter = detected;
+    if (!root) {
+      root = ReactDOM.createRoot(createSidebarContainer());
+      root.render(<React.StrictMode><Sidebar adapter={detected} /></React.StrictMode>);
+    } else {
+      window.dispatchEvent(new Event('routeChange'));
+    }
+  };
 
-  console.log(`检测到平台: ${adapter.name}`);
-
-  // 创建侧边栏容器
-  const container = createSidebarContainer();
-
-  // 渲染侧边栏
-  const root = ReactDOM.createRoot(container);
-  root.render(
-    <React.StrictMode>
-      <Sidebar adapter={adapter} />
-    </React.StrictMode>
-  );
-
-  // 监听页面变化
-  observePageChanges(adapter);
-}
-
-// 监听页面变化（SPA路由）
-function observePageChanges(adapter: typeof adapters[0]) {
-  let lastUrl = window.location.href;
-
-  const observer = new MutationObserver(() => {
-    if (window.location.href !== lastUrl) {
-      lastUrl = window.location.href;
-      // 触发页面变化事件
-      window.dispatchEvent(new CustomEvent('routeChange', { detail: { adapter } }));
+  const scheduleRefresh = () => {
+    clearTimeout(timer);
+    timer = setTimeout(refresh, 100);
+  };
+  const observer = new MutationObserver(records => {
+    const isInsideSidebar = (node: Node) => {
+      const element = node instanceof Element ? node : node.parentElement;
+      return !!element?.closest('#recruitment-assistant-sidebar');
+    };
+    if (records.some(record => !isInsideSidebar(record.target) &&
+      (record.type === 'characterData' || [...record.addedNodes, ...record.removedNodes].some(node => !isInsideSidebar(node))))) {
+      scheduleRefresh();
     }
   });
+  observer.observe(document.body, { childList: true, characterData: true, subtree: true });
 
-  observer.observe(document.body, { childList: true, subtree: true });
-
-  // 页面卸载时断开观察
-  window.addEventListener('unload', () => {
+  const listener: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (message, _sender, sendResponse) => {
+    if (message?.type === 'TOGGLE_SIDEBAR') {
+      if (!adapter) refresh();
+      if (!adapter) { sendResponse({ success: false, error: '请在支持的招聘页面使用' }); return false; }
+      window.dispatchEvent(new Event('toggleSidebar'));
+      sendResponse({ success: true });
+      return false;
+    }
+    if (message?.type !== 'SEND_MESSAGE') return false;
+    if (!adapter || typeof message.payload?.message !== 'string' || typeof message.payload?.resumeId !== 'string') {
+      sendResponse({ success: false, error: '候选人信息无效，请刷新页面' });
+      return false;
+    }
+    adapter.sendMessage(message.payload.message, message.payload.resumeId).then(success => {
+      sendResponse({ success, error: success ? undefined : '页面未确认发送成功' });
+    }).catch(error => sendResponse({ success: false, error: error instanceof Error ? error.message : '发送失败' }));
+    return true;
+  };
+  chrome.runtime.onMessage.addListener(listener);
+  window.addEventListener('popstate', scheduleRefresh);
+  window.addEventListener('hashchange', scheduleRefresh);
+  refresh();
+  return () => {
     observer.disconnect();
-  });
+    clearTimeout(timer);
+    chrome.runtime.onMessage.removeListener(listener);
+    window.removeEventListener('popstate', scheduleRefresh);
+    window.removeEventListener('hashchange', scheduleRefresh);
+    root?.unmount();
+    document.getElementById('recruitment-assistant-sidebar')?.remove();
+  };
 }
 
-// CRXJS vite-plugin requires this export
-export function onExecute() {
-  // 等待DOM加载完成
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+// CRXJS 调用此入口；重复执行时复用已挂载的实例。
+export function onExecute(): () => void {
+  if (stopCurrent) return stopCurrent;
+  let dispose = () => {};
+  const start = () => { dispose = mount(); };
+  const stop = () => {
+    document.removeEventListener('DOMContentLoaded', start);
+    window.removeEventListener('unload', stop);
+    dispose();
+    stopCurrent = undefined;
+  };
+  stopCurrent = stop;
+  window.addEventListener('unload', stop, { once: true });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+  return stop;
 }

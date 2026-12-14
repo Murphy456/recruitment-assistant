@@ -3,7 +3,8 @@
  */
 
 import { create } from 'zustand';
-import { Settings, DEFAULT_SETTINGS } from '../types/settings';
+import { Settings, DEFAULT_SETTINGS, mergeSettings } from '../types/settings';
+import { aiService } from '../services/ai-provider';
 
 interface SettingsState {
   settings: Settings;
@@ -24,8 +25,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ loading: true });
     try {
       const result = await chrome.storage.local.get('settings');
+      const settings = mergeSettings(result.settings);
+      aiService.setConfig(settings.ai);
       set({
-        settings: result.settings || DEFAULT_SETTINGS,
+        settings,
         loading: false,
       });
     } catch (error) {
@@ -37,6 +40,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   updateSettings: async (partial: Partial<Settings>) => {
     const newSettings = { ...get().settings, ...partial };
     await chrome.storage.local.set({ settings: newSettings });
+    aiService.setConfig(newSettings.ai);
     set({ settings: newSettings });
   },
 
@@ -46,6 +50,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       ai: { ...get().settings.ai, ...partial },
     };
     await chrome.storage.local.set({ settings: newSettings });
+    aiService.setConfig(newSettings.ai);
     set({ settings: newSettings });
   },
 

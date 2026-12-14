@@ -7,6 +7,7 @@ import { Candidate, useCandidateStore } from '../stores/candidates';
 import { JDProfile } from '../types/jd';
 import { PlatformAdapter } from '../types/platform';
 import { renderMessageTemplate } from '../utils/template';
+import { useSettingsStore } from '../stores/settings';
 
 interface CandidateDetailProps {
   candidate: Candidate;
@@ -19,28 +20,22 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
   candidate,
   activeJD,
   onBack,
-  adapter: _adapter,
+  adapter,
 }) => {
   const [analyzing, setAnalyzing] = useState(false);
+  const settings = useSettingsStore(state => state.settings);
   const { analyzeCandidate, sendGreeting } = useCandidateStore();
 
   const handleAnalyze = async () => {
     if (!activeJD) return;
     setAnalyzing(true);
-    await analyzeCandidate(candidate, activeJD);
+    await analyzeCandidate(candidate, activeJD, adapter, true);
     setAnalyzing(false);
   };
 
   const handleSendGreeting = async () => {
     if (!activeJD?.messageTemplate) {
       alert('请先设置消息模板');
-      return;
-    }
-
-    // 检查发送限制
-    const limitCheck = await chrome.runtime.sendMessage({ type: 'CHECK_DAILY_LIMIT' });
-    if (!limitCheck || !limitCheck.canSend) {
-      alert(limitCheck?.count >= 0 ? '已达到今日发送上限' : '无法检查发送限制，请稍后重试');
       return;
     }
 
@@ -51,17 +46,18 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
     if (success) {
       alert('消息发送成功');
     } else {
-      alert('消息发送失败');
+      alert(useCandidateStore.getState().selectedCandidate?.error || '消息发送失败');
     }
   };
 
   const getScoreClass = (score: number): string => {
-    if (score >= 70) return 'high';
+    if (score >= settings.match.defaultThreshold) return 'high';
     if (score >= 40) return 'medium';
     return 'low';
   };
 
-  const result = candidate.detailResult || candidate.quickResult;
+  const detailResult = candidate.jdId === activeJD?.id ? candidate.detailResult : undefined;
+  const result = candidate.jdId === activeJD?.id ? candidate.detailResult || candidate.quickResult : undefined;
 
   return (
     <div className="candidate-detail">
@@ -93,7 +89,7 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
         <div className="detail-section">
           <div className="section-header">
             <h4>匹配分析</h4>
-            {!candidate.detailResult && (
+            {!detailResult && (
               <button
                 className="ra-btn ra-btn-secondary"
                 onClick={handleAnalyze}
@@ -124,29 +120,31 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
                 <span className="label">匹配度</span>
               </div>
 
-              {candidate.detailResult && (
+              {detailResult && (
                 <>
                   {/* 标签 */}
-                  <div className="tags">
-                    {candidate.detailResult.tags.map((tag, i) => (
+                  {settings.display.showTags && <div className="tags">
+                    {detailResult.tags.map((tag, i) => (
                       <span key={i} className="tag neutral">
                         {tag}
                       </span>
                     ))}
                   </div>
 
+                  }
                   {/* 推荐理由 */}
-                  <div className="recommend-reason">
+                  {settings.display.showReason && <div className="recommend-reason">
                     <h5>推荐理由</h5>
-                    <p>{candidate.detailResult.recommendReason}</p>
+                    <p>{detailResult.recommendReason}</p>
                   </div>
 
+                  }
                   {/* 顾虑 */}
-                  {candidate.detailResult.concerns.length > 0 && (
+                  {detailResult.concerns.length > 0 && (
                     <div className="concerns">
                       <h5>潜在顾虑</h5>
                       <ul>
-                        {candidate.detailResult.concerns.map((c, i) => (
+                        {detailResult.concerns.map((c, i) => (
                           <li key={i}>{c}</li>
                         ))}
                       </ul>
@@ -157,16 +155,16 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
                   <div className="skill-match">
                     <h5>技能匹配</h5>
                     <div className="matched">
-                      {candidate.detailResult.skillMatch.matched.map((s, i) => (
+                      {detailResult.skillMatch.matched.map((s, i) => (
                         <span key={i} className="tag positive">
                           {s}
                         </span>
                       ))}
                     </div>
-                    {candidate.detailResult.skillMatch.missing.length > 0 && (
+                    {detailResult.skillMatch.missing.length > 0 && (
                       <div className="missing">
                         <span>缺失：</span>
-                        {candidate.detailResult.skillMatch.missing.map((s, i) => (
+                        {detailResult.skillMatch.missing.map((s, i) => (
                           <span key={i} className="tag negative">
                             {s}
                           </span>
@@ -191,11 +189,12 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
       )}
 
       {/* 操作按钮 */}
+      {candidate.error && <p role="alert">{candidate.error}</p>}
       <div className="detail-actions">
         <button
           className="ra-btn ra-btn-primary"
           onClick={handleSendGreeting}
-          disabled={candidate.status === 'sent'}
+          disabled={!activeJD || candidate.status === 'sent' || candidate.status === 'sending' || candidate.status === 'analyzing'}
         >
           {candidate.status === 'sent' ? (
             <>

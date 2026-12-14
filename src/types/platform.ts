@@ -11,12 +11,14 @@ export interface PlatformAdapter {
 
   extractListItems(): Array<{
     element: HTMLElement;
-    basicInfo: Partial<ResumeData>;
+    basicInfo: ResumeData;
   }>;
 
   extractResumeDetail(): ResumeData;
 
-  sendMessage(message: string): Promise<boolean>;
+  loadResumeDetail?(resume: ResumeData): Promise<ResumeData>;
+
+  sendMessage(message: string, resumeId?: string): Promise<boolean>;
 
   checkLoginStatus(): boolean;
 }

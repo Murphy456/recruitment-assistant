@@ -104,3 +104,24 @@ export function safeExtractAttr(
   if (!element) return '';
   return element.getAttribute(attr) || '';
 }
+
+/** 等待动态页面上的条件成立，并清理观察器及超时。 */
+export function waitForValue<T>(read: () => T | null | undefined, timeout = 5000): Promise<T | null> {
+  return new Promise(resolve => {
+    let finished = false;
+    const finish = (value: T | null) => {
+      if (finished) return;
+      finished = true;
+      observer.disconnect();
+      clearTimeout(timer);
+      clearInterval(poll);
+      resolve(value);
+    };
+    const check = () => { const value = read(); if (value !== null && value !== undefined) finish(value); };
+    const observer = new MutationObserver(check);
+    const timer = setTimeout(() => finish(null), timeout);
+    const poll = setInterval(check, 50);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+    check();
+  });
+}

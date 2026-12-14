@@ -6,19 +6,24 @@ import React from 'react';
 import { Candidate, useCandidateStore } from '../stores/candidates';
 import { JDProfile } from '../types/jd';
 import { quickMatch } from '../services/matcher';
+import { PlatformAdapter } from '../types/platform';
+import { useSettingsStore } from '../stores/settings';
 
 interface CandidateListProps {
   candidates: Candidate[];
   activeJD: JDProfile | null;
+  adapter: PlatformAdapter;
   onSelect: (candidate: Candidate) => void;
 }
 
-const CandidateList: React.FC<CandidateListProps> = ({ candidates, activeJD, onSelect }) => {
+const CandidateList: React.FC<CandidateListProps> = ({ candidates, activeJD, adapter, onSelect }) => {
+  const threshold = useSettingsStore(state => state.settings.match.defaultThreshold);
+  const analyzing = useCandidateStore(state => state.analyzing);
   const getScore = (candidate: Candidate): number => {
-    if (candidate.detailResult) {
+    if (candidate.detailResult && candidate.jdId === activeJD?.id) {
       return candidate.detailResult.score;
     }
-    if (candidate.quickResult) {
+    if (candidate.quickResult && candidate.jdId === activeJD?.id) {
       return candidate.quickResult.score;
     }
     if (activeJD) {
@@ -28,7 +33,7 @@ const CandidateList: React.FC<CandidateListProps> = ({ candidates, activeJD, onS
   };
 
   const getScoreClass = (score: number): string => {
-    if (score >= 70) return 'high';
+    if (score >= threshold) return 'high';
     if (score >= 40) return 'medium';
     return 'low';
   };
@@ -54,7 +59,7 @@ const CandidateList: React.FC<CandidateListProps> = ({ candidates, activeJD, onS
 
   const handleBatchAnalyze = () => {
     if (activeJD) {
-      useCandidateStore.getState().analyzeAll(activeJD);
+      useCandidateStore.getState().analyzeAll(activeJD, adapter);
     }
   };
 
@@ -68,7 +73,7 @@ const CandidateList: React.FC<CandidateListProps> = ({ candidates, activeJD, onS
           </span>
         </span>
         {activeJD && candidates.length > 0 && (
-          <button className="ra-btn ra-btn-secondary" onClick={handleBatchAnalyze}>
+          <button className="ra-btn ra-btn-secondary" onClick={handleBatchAnalyze} disabled={analyzing}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
               <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
               <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>

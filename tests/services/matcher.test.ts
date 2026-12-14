@@ -192,13 +192,10 @@ describe('detailedMatch', () => {
     expect(result.recommendReason).toBe('技能匹配度高');
   });
 
-  it('AI 服务失败时返回默认结果', async () => {
+  it('AI 服务失败时保留错误供界面显示和重试', async () => {
     const { aiService } = await import('../../src/services/ai-provider');
     vi.mocked(aiService.chat).mockRejectedValue(new Error('AI 服务错误'));
 
-    const result = await detailedMatch(mockResume, mockJD);
-
-    expect(result.score).toBe(0);
-    expect(result.tags).toContain('分析失败');
+    await expect(detailedMatch(mockResume, mockJD)).rejects.toThrow('AI 服务错误');
   });
 });

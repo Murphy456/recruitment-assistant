@@ -4,6 +4,7 @@
 
 import React from 'react';
 import { useSettingsStore } from '../stores/settings';
+import { AIConfig } from '../types/settings';
 
 const SettingsPanel: React.FC = () => {
   const { settings, updateAIConfig, updateSendConfig, updateDisplayConfig } = useSettingsStore();
@@ -21,8 +22,13 @@ const SettingsPanel: React.FC = () => {
           <label>提供商</label>
           <select
             value={settings.ai.provider}
-            onChange={(e) => updateAIConfig({ provider: e.target.value as any })}
+            onChange={(e) => {
+              const provider = e.target.value as AIConfig['provider'];
+              const models: Record<AIConfig['provider'], string> = { deepseek: 'deepseek-flash', qwen: 'qwen-plus', openai: '', zhipu: '', moonshot: '', custom: '' };
+              void updateAIConfig({ provider, model: models[provider] });
+            }}
           >
+            <option value="deepseek">DeepSeek</option>
             <option value="qwen">通义千问</option>
             <option value="openai">OpenAI</option>
             <option value="zhipu">智谱AI</option>

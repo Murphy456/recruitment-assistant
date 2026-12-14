@@ -14,7 +14,7 @@ async function checkCurrentPage() {
   const statusEl = document.getElementById('status');
   const openBtn = document.getElementById('openBtn') as HTMLButtonElement;
 
-  if (!tab.url) {
+  if (!tab?.url) {
     statusEl!.textContent = '无法获取当前页面信息';
     openBtn.disabled = true;
     return;
@@ -24,7 +24,7 @@ async function checkCurrentPage() {
     const url = new URL(tab.url);
 
     // 检查是否是智联招聘域名
-    if (!url.hostname.endsWith('zhaopin.com')) {
+    if (!(url.hostname === 'zhaopin.com' || url.hostname.endsWith('.zhaopin.com'))) {
       statusEl!.textContent = '当前页面不在支持的招聘平台上';
       statusEl!.style.background = '#fee2e2';
       openBtn.disabled = true;
@@ -65,7 +65,8 @@ document.getElementById('openBtn')?.addEventListener('click', async () => {
 
   if (tab.id) {
     // 发送消息给 content script
-    chrome.tabs.sendMessage(tab.id, { type: 'TOGGLE_SIDEBAR' });
+    try { await chrome.tabs.sendMessage(tab.id, { type: 'TOGGLE_SIDEBAR' }); }
+    catch { document.getElementById('status')!.textContent = '请刷新招聘页面后重试'; }
   }
 });
 
