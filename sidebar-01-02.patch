@@ -1,0 +1,1738 @@
+diff --git a/src/content/platforms/zhilian.ts b/src/content/platforms/zhilian.ts
+index f69e6638..e151aed6 100644
+--- a/src/content/platforms/zhilian.ts
++++ b/src/content/platforms/zhilian.ts
+@@ -91,6 +91,7 @@ export class ZhilianAdapter implements PlatformAdapter {
+             education,
+             major: '',
+             school: '',
++            experienceKnown: /^\d+\s*年/.test(experience),
+             experience: this.parseExperience(experience),
+             location: '',
+           },
+@@ -235,7 +236,7 @@ export class ZhilianAdapter implements PlatformAdapter {
+         education: '',
+         major: '',
+         school: '',
+-        experience: 0,
++        experienceKnown: false, experience: 0,
+         location: '',
+       };
+     }
+@@ -251,6 +252,7 @@ export class ZhilianAdapter implements PlatformAdapter {
+       education: this.parseEducation(text),
+       major: this.parseMajor(text),
+       school: this.parseSchool(text),
++      experienceKnown: /\d+\s*年/.test(text),
+       experience: this.parseExperience(text),
+       location: this.parseLocation(text),
+     };
+diff --git a/src/content/styles/main.css b/src/content/styles/main.css
+index 69437f97..f5835dc1 100644
+--- a/src/content/styles/main.css
++++ b/src/content/styles/main.css
+@@ -6,11 +6,11 @@
+ /* ========================================
+    CSS 变量系统 - 支持亮/暗主题
+    ======================================== */
+-:root {
+-  /* 主色调 - 紫色系 */
+-  --ra-accent-h: 258;
++#recruitment-assistant-sidebar {
++  /* 主色调 - 深青绿 */
++  --ra-accent-h: 172;
+   --ra-accent-s: 88%;
+-  --ra-accent-l: 66%;
++  --ra-accent-l: 22%;
+ 
+   /* 功能色 */
+   --ra-success-h: 144;
+@@ -48,7 +48,7 @@
+ 
+ /* 亮色主题 */
+ @media (prefers-color-scheme: light) {
+-  :root {
++  #recruitment-assistant-sidebar {
+     --ra-accent: hsl(var(--ra-accent-h), var(--ra-accent-s), var(--ra-accent-l));
+     --ra-accent-hover: hsl(calc(var(--ra-accent-h) - 3), calc(var(--ra-accent-s) * 1.02), calc(var(--ra-accent-l) * 1.15));
+     --ra-accent-light: hsla(var(--ra-accent-h), var(--ra-accent-s), var(--ra-accent-l), 0.1);
+@@ -86,7 +86,7 @@
+ 
+ /* 暗色主题 */
+ @media (prefers-color-scheme: dark) {
+-  :root {
++  #recruitment-assistant-sidebar {
+     --ra-accent: hsl(var(--ra-accent-h), var(--ra-accent-s), calc(var(--ra-accent-l) * 1.15));
+     --ra-accent-hover: hsl(calc(var(--ra-accent-h) - 5), calc(var(--ra-accent-s) * 1.05), calc(var(--ra-accent-l) * 1.29));
+     --ra-accent-light: hsla(var(--ra-accent-h), var(--ra-accent-s), var(--ra-accent-l), 0.15);
+@@ -125,7 +125,7 @@
+ /* ========================================
+    基础重置
+    ======================================== */
+-* {
++#recruitment-assistant-sidebar * {
+   box-sizing: border-box;
+ }
+ 
+@@ -136,7 +136,8 @@
+   position: fixed;
+   top: 0;
+   right: 0;
+-  width: 360px;
++  width: 320px;
++  max-width: 100vw;
+   height: 100vh;
+   z-index: 999999;
+   background: var(--ra-bg-primary);
+@@ -151,13 +152,18 @@
+ }
+ 
+ #recruitment-assistant-sidebar.collapsed {
+-  width: 48px;
++  width: 28px;
++  height: 48px;
++  top: 50%;
++  transform: translateY(-50%);
+ }
+ 
+ /* 折叠状态 */
+-.collapsed-sidebar {
+-  width: 48px;
+-  height: 100vh;
++#recruitment-assistant-sidebar .collapsed-sidebar {
++  width: 28px;
++  height: 48px;
++  padding: 0;
++  border: 0;
+   background: var(--ra-accent);
+   display: flex;
+   align-items: center;
+@@ -166,11 +172,11 @@
+   transition: background var(--ra-duration-fast) ease;
+ }
+ 
+-.collapsed-sidebar:hover {
++#recruitment-assistant-sidebar .collapsed-sidebar:hover {
+   background: var(--ra-accent-hover);
+ }
+ 
+-.collapsed-sidebar span {
++#recruitment-assistant-sidebar .collapsed-sidebar span {
+   writing-mode: vertical-rl;
+   color: white;
+   font-size: var(--ra-font-ui-small);
+@@ -180,7 +186,7 @@
+ /* ========================================
+    侧边栏头部
+    ======================================== */
+-.sidebar-header {
++#recruitment-assistant-sidebar .sidebar-header {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+@@ -189,20 +195,20 @@
+   border-bottom: 1px solid var(--ra-border);
+ }
+ 
+-.sidebar-header .header-title h1 {
++#recruitment-assistant-sidebar .sidebar-header .header-title h1 {
+   font-size: var(--ra-font-ui-large);
+   font-weight: 600;
+   margin: 0;
+   color: var(--ra-text-primary);
+ }
+ 
+-.sidebar-header .header-actions {
++#recruitment-assistant-sidebar .sidebar-header .header-actions {
+   display: flex;
+   gap: 4px;
+ }
+ 
+ /* 图标按钮 */
+-.icon-btn {
++#recruitment-assistant-sidebar .icon-btn {
+   width: var(--ra-clickable-icon-size);
+   height: var(--ra-clickable-icon-size);
+   border: none;
+@@ -218,33 +224,33 @@
+   opacity: 0.85;
+ }
+ 
+-.icon-btn:hover {
++#recruitment-assistant-sidebar .icon-btn:hover {
+   background: var(--ra-interactive-hover);
+   color: var(--ra-text-primary);
+   opacity: 1;
+ }
+ 
+-.icon-btn:active {
++#recruitment-assistant-sidebar .icon-btn:active {
+   transform: scale(0.95);
+ }
+ 
+ /* ========================================
+    JD 选择器
+    ======================================== */
+-.jd-selector {
++#recruitment-assistant-sidebar .jd-selector {
+   padding: 12px 16px;
+   background: var(--ra-bg-primary);
+   border-bottom: 1px solid var(--ra-border);
+ }
+ 
+-.jd-selector-header {
++#recruitment-assistant-sidebar .jd-selector-header {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   margin-bottom: 8px;
+ }
+ 
+-.jd-selector-header label {
++#recruitment-assistant-sidebar .jd-selector-header label {
+   font-size: var(--ra-font-ui-smaller);
+   color: var(--ra-text-muted);
+   font-weight: 500;
+@@ -252,7 +258,7 @@
+   letter-spacing: 0.05em;
+ }
+ 
+-.jd-selector-header .manage-btn {
++#recruitment-assistant-sidebar .jd-selector-header .manage-btn {
+   padding: 4px 10px;
+   border: none;
+   border-radius: var(--ra-radius-s);
+@@ -264,12 +270,12 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.jd-selector-header .manage-btn:hover {
++#recruitment-assistant-sidebar .jd-selector-header .manage-btn:hover {
+   background: var(--ra-accent);
+   color: white;
+ }
+ 
+-.jd-selector select {
++#recruitment-assistant-sidebar .jd-selector select {
+   width: 100%;
+   padding: 8px 12px;
+   border: 1px solid var(--ra-border);
+@@ -286,11 +292,11 @@
+   background-size: 16px;
+ }
+ 
+-.jd-selector select:hover {
++#recruitment-assistant-sidebar .jd-selector select:hover {
+   border-color: var(--ra-border-hover);
+ }
+ 
+-.jd-selector select:focus {
++#recruitment-assistant-sidebar .jd-selector select:focus {
+   outline: none;
+   border-color: var(--ra-border-focus);
+   box-shadow: 0 0 0 2px var(--ra-accent-light);
+@@ -299,20 +305,20 @@
+ /* ========================================
+    JD 管理器
+    ======================================== */
+-.jd-manager {
++#recruitment-assistant-sidebar .jd-manager {
+   flex: 1;
+   overflow-y: auto;
+   padding: 16px;
+ }
+ 
+-.jd-manager-header {
++#recruitment-assistant-sidebar .jd-manager-header {
+   display: flex;
+   align-items: center;
+   gap: 12px;
+   margin-bottom: 16px;
+ }
+ 
+-.jd-manager-header h3 {
++#recruitment-assistant-sidebar .jd-manager-header h3 {
+   flex: 1;
+   font-size: var(--ra-font-ui-large);
+   font-weight: 600;
+@@ -320,7 +326,7 @@
+   margin: 0;
+ }
+ 
+-.jd-manager-header .back-btn {
++#recruitment-assistant-sidebar .jd-manager-header .back-btn {
+   padding: 6px 12px;
+   border: none;
+   border-radius: var(--ra-radius-s);
+@@ -331,12 +337,12 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.jd-manager-header .back-btn:hover {
++#recruitment-assistant-sidebar .jd-manager-header .back-btn:hover {
+   background: var(--ra-bg-tertiary);
+   color: var(--ra-text-primary);
+ }
+ 
+-.jd-manager-header .add-btn {
++#recruitment-assistant-sidebar .jd-manager-header .add-btn {
+   padding: 6px 12px;
+   border: none;
+   border-radius: var(--ra-radius-s);
+@@ -348,17 +354,17 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.jd-manager-header .add-btn:hover {
++#recruitment-assistant-sidebar .jd-manager-header .add-btn:hover {
+   background: var(--ra-accent-hover);
+ }
+ 
+-.jd-list {
++#recruitment-assistant-sidebar .jd-list {
+   display: flex;
+   flex-direction: column;
+   gap: 10px;
+ }
+ 
+-.jd-card {
++#recruitment-assistant-sidebar .jd-card {
+   background: var(--ra-bg-primary);
+   border: 1px solid var(--ra-border);
+   border-radius: var(--ra-radius-m);
+@@ -366,30 +372,30 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.jd-card:hover {
++#recruitment-assistant-sidebar .jd-card:hover {
+   border-color: var(--ra-border-hover);
+   box-shadow: var(--ra-shadow-s);
+ }
+ 
+-.jd-card.active {
++#recruitment-assistant-sidebar .jd-card.active {
+   border-color: var(--ra-accent);
+   background: var(--ra-accent-light);
+ }
+ 
+-.jd-card-header {
++#recruitment-assistant-sidebar .jd-card-header {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+   margin-bottom: 8px;
+ }
+ 
+-.jd-card-header .jd-name {
++#recruitment-assistant-sidebar .jd-card-header .jd-name {
+   font-size: var(--ra-font-ui-medium);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+ }
+ 
+-.jd-card-header .active-badge {
++#recruitment-assistant-sidebar .jd-card-header .active-badge {
+   padding: 2px 8px;
+   border-radius: 4px;
+   background: var(--ra-accent);
+@@ -398,7 +404,7 @@
+   font-weight: 500;
+ }
+ 
+-.jd-card-info {
++#recruitment-assistant-sidebar .jd-card-info {
+   display: flex;
+   gap: 16px;
+   font-size: var(--ra-font-ui-smaller);
+@@ -406,12 +412,12 @@
+   margin-bottom: 12px;
+ }
+ 
+-.jd-card-actions {
++#recruitment-assistant-sidebar .jd-card-actions {
+   display: flex;
+   gap: 6px;
+ }
+ 
+-.jd-card-actions button {
++#recruitment-assistant-sidebar .jd-card-actions button {
+   padding: 5px 10px;
+   border: none;
+   border-radius: var(--ra-radius-s);
+@@ -421,53 +427,53 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.jd-card-actions .select-btn {
++#recruitment-assistant-sidebar .jd-card-actions .select-btn {
+   background: var(--ra-accent);
+   color: white;
+ }
+ 
+-.jd-card-actions .select-btn:hover {
++#recruitment-assistant-sidebar .jd-card-actions .select-btn:hover {
+   background: var(--ra-accent-hover);
+ }
+ 
+-.jd-card-actions .edit-btn {
++#recruitment-assistant-sidebar .jd-card-actions .edit-btn {
+   background: var(--ra-bg-secondary);
+   color: var(--ra-text-primary);
+ }
+ 
+-.jd-card-actions .edit-btn:hover {
++#recruitment-assistant-sidebar .jd-card-actions .edit-btn:hover {
+   background: var(--ra-bg-tertiary);
+ }
+ 
+-.jd-card-actions .delete-btn {
++#recruitment-assistant-sidebar .jd-card-actions .delete-btn {
+   background: var(--ra-error-light);
+   color: var(--ra-error);
+ }
+ 
+-.jd-card-actions .delete-btn:hover {
++#recruitment-assistant-sidebar .jd-card-actions .delete-btn:hover {
+   background: var(--ra-error);
+   color: white;
+ }
+ 
+-.delete-confirm {
++#recruitment-assistant-sidebar .delete-confirm {
+   margin-top: 12px;
+   padding: 12px;
+   background: var(--ra-error-light);
+   border-radius: var(--ra-radius-s);
+ }
+ 
+-.delete-confirm p {
++#recruitment-assistant-sidebar .delete-confirm p {
+   font-size: var(--ra-font-ui-smaller);
+   color: var(--ra-error);
+   margin: 0 0 10px 0;
+ }
+ 
+-.delete-confirm .confirm-actions {
++#recruitment-assistant-sidebar .delete-confirm .confirm-actions {
+   display: flex;
+   gap: 6px;
+ }
+ 
+-.delete-confirm .confirm-actions button {
++#recruitment-assistant-sidebar .delete-confirm .confirm-actions button {
+   padding: 5px 10px;
+   border: none;
+   border-radius: var(--ra-radius-s);
+@@ -475,35 +481,35 @@
+   cursor: pointer;
+ }
+ 
+-.empty-state {
++#recruitment-assistant-sidebar .empty-state {
+   text-align: center;
+   padding: 32px 16px;
+   color: var(--ra-text-muted);
+ }
+ 
+-.empty-state .hint {
++#recruitment-assistant-sidebar .empty-state .hint {
+   font-size: var(--ra-font-ui-smaller);
+   margin-top: 8px;
+   color: var(--ra-text-faint);
+ }
+ 
+ /* JD 编辑器 */
+-.jd-editor {
++#recruitment-assistant-sidebar .jd-editor {
+   background: var(--ra-bg-primary);
+   border-radius: var(--ra-radius-m);
+   padding: 16px;
+   border: 1px solid var(--ra-border);
+ }
+ 
+-.jd-editor .form-group {
++#recruitment-assistant-sidebar .jd-editor .form-group {
+   margin-bottom: 14px;
+ }
+ 
+-.jd-editor .form-group:last-child {
++#recruitment-assistant-sidebar .jd-editor .form-group:last-child {
+   margin-bottom: 0;
+ }
+ 
+-.jd-editor .form-group label {
++#recruitment-assistant-sidebar .jd-editor .form-group label {
+   display: block;
+   font-size: var(--ra-font-ui-smaller);
+   font-weight: 500;
+@@ -511,9 +517,9 @@
+   margin-bottom: 6px;
+ }
+ 
+-.jd-editor .form-group input,
+-.jd-editor .form-group select,
+-.jd-editor .form-group textarea {
++#recruitment-assistant-sidebar .jd-editor .form-group input,
++#recruitment-assistant-sidebar .jd-editor .form-group select,
++#recruitment-assistant-sidebar .jd-editor .form-group textarea {
+   width: 100%;
+   padding: 8px 12px;
+   border: 1px solid var(--ra-border);
+@@ -525,35 +531,35 @@
+   font-family: inherit;
+ }
+ 
+-.jd-editor .form-group input:focus,
+-.jd-editor .form-group select:focus,
+-.jd-editor .form-group textarea:focus {
++#recruitment-assistant-sidebar .jd-editor .form-group input:focus,
++#recruitment-assistant-sidebar .jd-editor .form-group select:focus,
++#recruitment-assistant-sidebar .jd-editor .form-group textarea:focus {
+   outline: none;
+   border-color: var(--ra-border-focus);
+   box-shadow: 0 0 0 2px var(--ra-accent-light);
+ }
+ 
+-.jd-editor .form-group textarea {
++#recruitment-assistant-sidebar .jd-editor .form-group textarea {
+   resize: vertical;
+   min-height: 80px;
+ }
+ 
+-.jd-editor .form-row {
++#recruitment-assistant-sidebar .jd-editor .form-row {
+   display: flex;
+   gap: 12px;
+ }
+ 
+-.jd-editor .form-row .form-group {
++#recruitment-assistant-sidebar .jd-editor .form-row .form-group {
+   flex: 1;
+ }
+ 
+-.editor-actions {
++#recruitment-assistant-sidebar .editor-actions {
+   display: flex;
+   gap: 8px;
+   margin-top: 16px;
+ }
+ 
+-.editor-actions button {
++#recruitment-assistant-sidebar .editor-actions button {
+   flex: 1;
+   padding: 10px;
+   border: none;
+@@ -564,34 +570,34 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.editor-actions .save-btn {
++#recruitment-assistant-sidebar .editor-actions .save-btn {
+   background: var(--ra-accent);
+   color: white;
+ }
+ 
+-.editor-actions .save-btn:hover {
++#recruitment-assistant-sidebar .editor-actions .save-btn:hover {
+   background: var(--ra-accent-hover);
+ }
+ 
+-.editor-actions .cancel-btn {
++#recruitment-assistant-sidebar .editor-actions .cancel-btn {
+   background: var(--ra-bg-secondary);
+   color: var(--ra-text-primary);
+ }
+ 
+-.editor-actions .cancel-btn:hover {
++#recruitment-assistant-sidebar .editor-actions .cancel-btn:hover {
+   background: var(--ra-bg-tertiary);
+ }
+ 
+ /* ========================================
+    候选人列表
+    ======================================== */
+-.candidate-list {
++#recruitment-assistant-sidebar .candidate-list {
+   flex: 1;
+   overflow-y: auto;
+   padding: 12px 16px;
+ }
+ 
+-.list-header {
++#recruitment-assistant-sidebar .list-header {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+@@ -603,13 +609,13 @@
+   letter-spacing: 0.05em;
+ }
+ 
+-.list-content {
++#recruitment-assistant-sidebar .list-content {
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+ }
+ 
+-.candidate-card {
++#recruitment-assistant-sidebar .candidate-card {
+   background: var(--ra-bg-primary);
+   border: 1px solid var(--ra-border);
+   border-radius: var(--ra-radius-m);
+@@ -618,30 +624,30 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.candidate-card:hover {
++#recruitment-assistant-sidebar .candidate-card:hover {
+   border-color: var(--ra-border-hover);
+   box-shadow: var(--ra-shadow-s);
+ }
+ 
+-.candidate-card.selected {
++#recruitment-assistant-sidebar .candidate-card.selected {
+   border-color: var(--ra-accent);
+   background: var(--ra-accent-light);
+ }
+ 
+-.candidate-card .card-header {
++#recruitment-assistant-sidebar .candidate-card .card-header {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   margin-bottom: 8px;
+ }
+ 
+-.candidate-card .name {
++#recruitment-assistant-sidebar .candidate-card .name {
+   font-size: var(--ra-font-ui-medium);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+ }
+ 
+-.candidate-card .card-info {
++#recruitment-assistant-sidebar .candidate-card .card-info {
+   display: flex;
+   gap: 12px;
+   font-size: var(--ra-font-ui-smaller);
+@@ -649,16 +655,16 @@
+   margin-bottom: 6px;
+ }
+ 
+-.candidate-card .card-intention {
++#recruitment-assistant-sidebar .candidate-card .card-intention {
+   font-size: var(--ra-font-ui-smaller);
+   color: var(--ra-text-secondary);
+ }
+ 
+-.candidate-card .card-status {
++#recruitment-assistant-sidebar .candidate-card .card-status {
+   margin-top: 8px;
+ }
+ 
+-.candidate-card .status {
++#recruitment-assistant-sidebar .candidate-card .status {
+   display: inline-block;
+   padding: 3px 8px;
+   border-radius: 4px;
+@@ -666,34 +672,34 @@
+   font-weight: 500;
+ }
+ 
+-.candidate-card .status.pending {
++#recruitment-assistant-sidebar .candidate-card .status.pending {
+   background: var(--ra-bg-secondary);
+   color: var(--ra-text-muted);
+ }
+ 
+-.candidate-card .status.analyzing,
+-.candidate-card .status.sending {
++#recruitment-assistant-sidebar .candidate-card .status.analyzing,
++#recruitment-assistant-sidebar .candidate-card .status.sending {
+   background: hsla(220, 90%, 56%, 0.1);
+   color: hsl(220, 90%, 56%);
+ }
+ 
+-.candidate-card .status.ready {
++#recruitment-assistant-sidebar .candidate-card .status.ready {
+   background: var(--ra-success-light);
+   color: var(--ra-success);
+ }
+ 
+-.candidate-card .status.sent {
++#recruitment-assistant-sidebar .candidate-card .status.sent {
+   background: var(--ra-success-light);
+   color: var(--ra-success);
+ }
+ 
+-.candidate-card .status.error {
++#recruitment-assistant-sidebar .candidate-card .status.error {
+   background: var(--ra-error-light);
+   color: var(--ra-error);
+ }
+ 
+ /* 匹配分数样式 */
+-.match-score {
++#recruitment-assistant-sidebar .match-score {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+@@ -704,23 +710,23 @@
+   font-size: var(--ra-font-ui-small);
+ }
+ 
+-.match-score.high {
++#recruitment-assistant-sidebar .match-score.high {
+   background: var(--ra-success-light);
+   color: var(--ra-success);
+ }
+ 
+-.match-score.medium {
++#recruitment-assistant-sidebar .match-score.medium {
+   background: var(--ra-warning-light);
+   color: var(--ra-warning);
+ }
+ 
+-.match-score.low {
++#recruitment-assistant-sidebar .match-score.low {
+   background: var(--ra-error-light);
+   color: var(--ra-error);
+ }
+ 
+ /* 标签样式 */
+-.tag {
++#recruitment-assistant-sidebar .tag {
+   display: inline-block;
+   padding: 3px 8px;
+   border-radius: 4px;
+@@ -728,17 +734,17 @@
+   font-weight: 500;
+ }
+ 
+-.tag.positive {
++#recruitment-assistant-sidebar .tag.positive {
+   background: var(--ra-success-light);
+   color: var(--ra-success);
+ }
+ 
+-.tag.negative {
++#recruitment-assistant-sidebar .tag.negative {
+   background: var(--ra-error-light);
+   color: var(--ra-error);
+ }
+ 
+-.tag.neutral {
++#recruitment-assistant-sidebar .tag.neutral {
+   background: var(--ra-bg-secondary);
+   color: var(--ra-text-muted);
+ }
+@@ -746,20 +752,20 @@
+ /* ========================================
+    设置面板
+    ======================================== */
+-.settings-panel {
++#recruitment-assistant-sidebar .settings-panel {
+   flex: 1;
+   overflow-y: auto;
+   padding: 16px;
+ }
+ 
+-.settings-panel h3 {
++#recruitment-assistant-sidebar .settings-panel h3 {
+   font-size: var(--ra-font-ui-large);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+   margin: 0 0 16px 0;
+ }
+ 
+-.settings-section {
++#recruitment-assistant-sidebar .settings-section {
+   background: var(--ra-bg-primary);
+   border-radius: var(--ra-radius-m);
+   padding: 16px;
+@@ -767,7 +773,7 @@
+   border: 1px solid var(--ra-border);
+ }
+ 
+-.settings-section h4 {
++#recruitment-assistant-sidebar .settings-section h4 {
+   font-size: var(--ra-font-ui-small);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+@@ -776,25 +782,25 @@
+   border-bottom: 1px solid var(--ra-border);
+ }
+ 
+-.settings-section .form-group {
++#recruitment-assistant-sidebar .settings-section .form-group {
+   margin-bottom: 12px;
+ }
+ 
+-.settings-section .form-group:last-child {
++#recruitment-assistant-sidebar .settings-section .form-group:last-child {
+   margin-bottom: 0;
+ }
+ 
+-.settings-section label {
++#recruitment-assistant-sidebar .settings-section label {
+   display: block;
+   font-size: var(--ra-font-ui-smaller);
+   color: var(--ra-text-muted);
+   margin-bottom: 6px;
+ }
+ 
+-.settings-section input[type="text"],
+-.settings-section input[type="password"],
+-.settings-section input[type="number"],
+-.settings-section select {
++#recruitment-assistant-sidebar .settings-section input[type="text"],
++#recruitment-assistant-sidebar .settings-section input[type="password"],
++#recruitment-assistant-sidebar .settings-section input[type="number"],
++#recruitment-assistant-sidebar .settings-section select {
+   width: 100%;
+   padding: 8px 12px;
+   border: 1px solid var(--ra-border);
+@@ -806,21 +812,21 @@
+   font-family: inherit;
+ }
+ 
+-.settings-section input:focus,
+-.settings-section select:focus {
++#recruitment-assistant-sidebar .settings-section input:focus,
++#recruitment-assistant-sidebar .settings-section select:focus {
+   outline: none;
+   border-color: var(--ra-border-focus);
+   box-shadow: 0 0 0 2px var(--ra-accent-light);
+ }
+ 
+-.settings-section input[type="checkbox"] {
++#recruitment-assistant-sidebar .settings-section input[type="checkbox"] {
+   margin-right: 8px;
+ }
+ 
+ /* ========================================
+    按钮样式
+    ======================================== */
+-.ra-btn {
++#recruitment-assistant-sidebar .ra-btn {
+   padding: 8px 16px;
+   border-radius: var(--ra-radius-s);
+   font-size: var(--ra-font-ui-small);
+@@ -831,33 +837,33 @@
+   font-family: inherit;
+ }
+ 
+-.ra-btn-primary {
++#recruitment-assistant-sidebar .ra-btn-primary {
+   background: var(--ra-accent);
+   color: white;
+ }
+ 
+-.ra-btn-primary:hover {
++#recruitment-assistant-sidebar .ra-btn-primary:hover {
+   background: var(--ra-accent-hover);
+ }
+ 
+-.ra-btn-primary:disabled {
++#recruitment-assistant-sidebar .ra-btn-primary:disabled {
+   opacity: 0.5;
+   cursor: not-allowed;
+ }
+ 
+-.ra-btn-secondary {
++#recruitment-assistant-sidebar .ra-btn-secondary {
+   background: var(--ra-bg-secondary);
+   color: var(--ra-text-primary);
+ }
+ 
+-.ra-btn-secondary:hover {
++#recruitment-assistant-sidebar .ra-btn-secondary:hover {
+   background: var(--ra-bg-tertiary);
+ }
+ 
+ /* ========================================
+    加载动画
+    ======================================== */
+-.ra-loading {
++#recruitment-assistant-sidebar .ra-loading {
+   display: inline-block;
+   width: 16px;
+   height: 16px;
+@@ -876,20 +882,20 @@
+ /* ========================================
+    候选人详情
+    ======================================== */
+-.candidate-detail {
++#recruitment-assistant-sidebar .candidate-detail {
+   flex: 1;
+   overflow-y: auto;
+   padding: 16px;
+ }
+ 
+-.candidate-detail-header {
++#recruitment-assistant-sidebar .candidate-detail-header {
+   display: flex;
+   align-items: center;
+   gap: 12px;
+   margin-bottom: 16px;
+ }
+ 
+-.candidate-detail-header .back-btn {
++#recruitment-assistant-sidebar .candidate-detail-header .back-btn {
+   padding: 8px 12px;
+   border: none;
+   border-radius: var(--ra-radius-s);
+@@ -900,11 +906,11 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.candidate-detail-header .back-btn:hover {
++#recruitment-assistant-sidebar .candidate-detail-header .back-btn:hover {
+   background: var(--ra-bg-tertiary);
+ }
+ 
+-.candidate-detail-header h3 {
++#recruitment-assistant-sidebar .candidate-detail-header h3 {
+   flex: 1;
+   font-size: var(--ra-font-ui-large);
+   font-weight: 600;
+@@ -912,7 +918,7 @@
+   margin: 0;
+ }
+ 
+-.candidate-detail-section {
++#recruitment-assistant-sidebar .candidate-detail-section {
+   background: var(--ra-bg-primary);
+   border-radius: var(--ra-radius-m);
+   padding: 16px;
+@@ -920,14 +926,14 @@
+   border: 1px solid var(--ra-border);
+ }
+ 
+-.candidate-detail-section h4 {
++#recruitment-assistant-sidebar .candidate-detail-section h4 {
+   font-size: var(--ra-font-ui-small);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+   margin: 0 0 12px 0;
+ }
+ 
+-.candidate-detail-section p {
++#recruitment-assistant-sidebar .candidate-detail-section p {
+   font-size: var(--ra-font-ui-small);
+   color: var(--ra-text-secondary);
+   margin: 0;
+@@ -935,11 +941,11 @@
+ }
+ 
+ /* 详情页增强 */
+-.detail-header {
++#recruitment-assistant-sidebar .detail-header {
+   margin-bottom: 16px;
+ }
+ 
+-.detail-section {
++#recruitment-assistant-sidebar .detail-section {
+   background: var(--ra-bg-primary);
+   border-radius: var(--ra-radius-m);
+   padding: 16px;
+@@ -947,14 +953,14 @@
+   border: 1px solid var(--ra-border);
+ }
+ 
+-.detail-section h3 {
++#recruitment-assistant-sidebar .detail-section h3 {
+   font-size: var(--ra-font-ui-large);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+   margin: 0 0 12px 0;
+ }
+ 
+-.detail-section .basic-info {
++#recruitment-assistant-sidebar .detail-section .basic-info {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+@@ -963,30 +969,30 @@
+   margin-bottom: 8px;
+ }
+ 
+-.detail-section .school-info {
++#recruitment-assistant-sidebar .detail-section .school-info {
+   font-size: var(--ra-font-ui-small);
+   color: var(--ra-text-secondary);
+ }
+ 
+-.section-header {
++#recruitment-assistant-sidebar .section-header {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   margin-bottom: 12px;
+ }
+ 
+-.section-header h4 {
++#recruitment-assistant-sidebar .section-header h4 {
+   font-size: var(--ra-font-ui-medium);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+   margin: 0;
+ }
+ 
+-.match-result {
++#recruitment-assistant-sidebar .match-result {
+   text-align: center;
+ }
+ 
+-.overall-score {
++#recruitment-assistant-sidebar .overall-score {
+   display: inline-flex;
+   flex-direction: column;
+   align-items: center;
+@@ -995,41 +1001,41 @@
+   margin-bottom: 16px;
+ }
+ 
+-.overall-score .score {
++#recruitment-assistant-sidebar .overall-score .score {
+   font-size: 36px;
+   font-weight: 700;
+ }
+ 
+-.overall-score .label {
++#recruitment-assistant-sidebar .overall-score .label {
+   font-size: var(--ra-font-ui-smaller);
+   color: var(--ra-text-muted);
+ }
+ 
+-.overall-score.high {
++#recruitment-assistant-sidebar .overall-score.high {
+   background: var(--ra-success-light);
+ }
+ 
+-.overall-score.high .score {
++#recruitment-assistant-sidebar .overall-score.high .score {
+   color: var(--ra-success);
+ }
+ 
+-.overall-score.medium {
++#recruitment-assistant-sidebar .overall-score.medium {
+   background: var(--ra-warning-light);
+ }
+ 
+-.overall-score.medium .score {
++#recruitment-assistant-sidebar .overall-score.medium .score {
+   color: var(--ra-warning);
+ }
+ 
+-.overall-score.low {
++#recruitment-assistant-sidebar .overall-score.low {
+   background: var(--ra-error-light);
+ }
+ 
+-.overall-score.low .score {
++#recruitment-assistant-sidebar .overall-score.low .score {
+   color: var(--ra-error);
+ }
+ 
+-.match-result .tags {
++#recruitment-assistant-sidebar .match-result .tags {
+   display: flex;
+   flex-wrap: wrap;
+   justify-content: center;
+@@ -1037,65 +1043,65 @@
+   margin-bottom: 16px;
+ }
+ 
+-.recommend-reason,
+-.concerns,
+-.skill-match {
++#recruitment-assistant-sidebar .recommend-reason,
++#recruitment-assistant-sidebar .concerns,
++#recruitment-assistant-sidebar .skill-match {
+   text-align: left;
+   margin-bottom: 12px;
+ }
+ 
+-.recommend-reason h5,
+-.concerns h5,
+-.skill-match h5 {
++#recruitment-assistant-sidebar .recommend-reason h5,
++#recruitment-assistant-sidebar .concerns h5,
++#recruitment-assistant-sidebar .skill-match h5 {
+   font-size: var(--ra-font-ui-smaller);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+   margin: 0 0 8px 0;
+ }
+ 
+-.recommend-reason p {
++#recruitment-assistant-sidebar .recommend-reason p {
+   font-size: var(--ra-font-ui-small);
+   color: var(--ra-text-secondary);
+   line-height: 1.6;
+   margin: 0;
+ }
+ 
+-.concerns ul {
++#recruitment-assistant-sidebar .concerns ul {
+   margin: 0;
+   padding-left: 20px;
+ }
+ 
+-.concerns li {
++#recruitment-assistant-sidebar .concerns li {
+   font-size: var(--ra-font-ui-small);
+   color: var(--ra-error);
+   margin-bottom: 4px;
+ }
+ 
+-.skill-match .matched,
+-.skill-match .missing {
++#recruitment-assistant-sidebar .skill-match .matched,
++#recruitment-assistant-sidebar .skill-match .missing {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 6px;
+   margin-bottom: 8px;
+ }
+ 
+-.skill-match .missing span:first-child {
++#recruitment-assistant-sidebar .skill-match .missing span:first-child {
+   font-size: var(--ra-font-ui-smaller);
+   color: var(--ra-text-muted);
+   margin-right: 4px;
+ }
+ 
+-.no-result {
++#recruitment-assistant-sidebar .no-result {
+   padding: 24px;
+   text-align: center;
+   color: var(--ra-text-muted);
+ }
+ 
+-.detail-actions {
++#recruitment-assistant-sidebar .detail-actions {
+   padding: 16px;
+ }
+ 
+-.detail-actions .ra-btn {
++#recruitment-assistant-sidebar .detail-actions .ra-btn {
+   width: 100%;
+ }
+ 
+@@ -1132,7 +1138,7 @@
+ /* ========================================
+    Toggle 开关样式 (借鉴 Web Clipper)
+    ======================================== */
+-.toggle-container {
++#recruitment-assistant-sidebar .toggle-container {
+   cursor: pointer;
+   background: var(--ra-border);
+   border-radius: 18px;
+@@ -1145,11 +1151,11 @@
+   box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.07);
+ }
+ 
+-.toggle-container input {
++#recruitment-assistant-sidebar .toggle-container input {
+   display: none;
+ }
+ 
+-.toggle-container::after {
++#recruitment-assistant-sidebar .toggle-container::after {
+   content: "";
+   position: absolute;
+   background: white;
+@@ -1161,18 +1167,18 @@
+   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+ }
+ 
+-.toggle-container.is-enabled {
++#recruitment-assistant-sidebar .toggle-container.is-enabled {
+   background: var(--ra-accent);
+ }
+ 
+-.toggle-container.is-enabled::after {
++#recruitment-assistant-sidebar .toggle-container.is-enabled::after {
+   transform: translateX(18px);
+ }
+ 
+ /* ========================================
+    Checkbox 样式 (借鉴 Web Clipper)
+    ======================================== */
+-input[type="checkbox"] {
++#recruitment-assistant-sidebar input[type="checkbox"] {
+   -webkit-appearance: none;
+   appearance: none;
+   border-radius: var(--ra-radius-s);
+@@ -1185,16 +1191,16 @@ input[type="checkbox"] {
+   background: var(--ra-bg-primary);
+ }
+ 
+-input[type="checkbox"]:hover {
++#recruitment-assistant-sidebar input[type="checkbox"]:hover {
+   border-color: var(--ra-border-hover);
+ }
+ 
+-input[type="checkbox"]:checked {
++#recruitment-assistant-sidebar input[type="checkbox"]:checked {
+   background: var(--ra-accent);
+   border-color: var(--ra-accent);
+ }
+ 
+-input[type="checkbox"]:checked::after {
++#recruitment-assistant-sidebar input[type="checkbox"]:checked::after {
+   content: "";
+   position: absolute;
+   top: 2px;
+@@ -1209,7 +1215,7 @@ input[type="checkbox"]:checked::after {
+ /* ========================================
+    动画
+    ======================================== */
+-@keyframes fadeIn {
++@keyframes ra-fadeIn {
+   from {
+     opacity: 0;
+     transform: translateY(8px);
+@@ -1220,9 +1226,9 @@ input[type="checkbox"]:checked::after {
+   }
+ }
+ 
+-.candidate-card,
+-.jd-card {
+-  animation: fadeIn 0.2s ease;
++#recruitment-assistant-sidebar .candidate-card,
++#recruitment-assistant-sidebar .jd-card {
++  animation: ra-fadeIn 0.2s ease;
+ }
+ 
+ /* ========================================
+@@ -1233,3 +1239,29 @@ input[type="checkbox"]:checked::after {
+     width: 100%;
+   }
+ }
++
++#recruitment-assistant-sidebar .sidebar-container:not([hidden]) { display:flex; flex-direction:column; height:100%; min-height:0; overflow:auto; }
++#recruitment-assistant-sidebar .sidebar-container[hidden] { display:none; }
++#recruitment-assistant-sidebar .sidebar-container > * { flex-shrink:0; }
++#recruitment-assistant-sidebar .candidate-list, #recruitment-assistant-sidebar .candidate-detail { min-height:0; overflow-y:auto; overflow-wrap:anywhere; flex:1 1 0; }
++#recruitment-assistant-sidebar { --ra-teal:#076b5d; --ra-check:#97510f; --ra-rule:#e0e6ed; }
++@media (prefers-color-scheme: dark) {
++  #recruitment-assistant-sidebar { --ra-teal:#76dec7; --ra-check:#ffc078; --ra-rule:#42494f; }
++}
++#recruitment-assistant-sidebar .collapsed-sidebar { background:#076b5d; border-radius:8px 0 0 8px; }
++#recruitment-assistant-sidebar :focus-visible { outline:2px solid var(--ra-teal); outline-offset:-2px; }
++#recruitment-assistant-sidebar .collapsed-sidebar:focus-visible { outline-color:white; }
++#recruitment-assistant-sidebar .ra-row {
++  width:100%; display:grid; grid-template-columns:minmax(0,1fr);
++  padding:11px 0; gap:4px; border:0; border-top:1px solid var(--ra-rule);
++  background:transparent; color:inherit; font:inherit; font-size:13px;
++  line-height:20px; text-align:left; cursor:pointer;
++}
++#recruitment-assistant-sidebar .ra-row:hover { background:var(--ra-bg-secondary); }
++#recruitment-assistant-sidebar .ra-person, #recruitment-assistant-sidebar .ra-line { display:flex; align-items:center; gap:8px; }
++#recruitment-assistant-sidebar .ra-row span span, #recruitment-assistant-sidebar .ra-person strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
++#recruitment-assistant-sidebar .ra-person strong { max-width:42%; font-size:15px; }
++#recruitment-assistant-sidebar .ra-person span { color:var(--ra-text-secondary); font-size:12px; }
++#recruitment-assistant-sidebar .ra-person b { margin-left:auto; flex:none; color:var(--ra-teal); }
++#recruitment-assistant-sidebar .ra-line b { flex:0 0 44px; color:var(--ra-teal); font-size:12px; }
++#recruitment-assistant-sidebar .ra-line:last-child b { color:var(--ra-check); }
+diff --git a/src/sidebar/CandidateDetail.tsx b/src/sidebar/CandidateDetail.tsx
+index 457975a6..df5b443b 100644
+--- a/src/sidebar/CandidateDetail.tsx
++++ b/src/sidebar/CandidateDetail.tsx
+@@ -1,3 +1,4 @@
++import { screenResume } from './screening';
+ /**
+  * 候选人详情组件
+  */
+@@ -57,7 +58,7 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
+   };
+ 
+   const detailResult = candidate.jdId === activeJD?.id ? candidate.detailResult : undefined;
+-  const result = candidate.jdId === activeJD?.id ? candidate.detailResult || candidate.quickResult : undefined;
++  const local = activeJD && !detailResult && screenResume(candidate.resume, activeJD);
+ 
+   return (
+     <div className="candidate-detail">
+@@ -74,17 +75,21 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
+       <div className="detail-section">
+         <h3>{candidate.resume.basic.name}</h3>
+         <div className="basic-info">
+-          <span>{candidate.resume.basic.age}岁</span>
++          {candidate.resume.basic.age > 0 && <span>{candidate.resume.basic.age}岁</span>}
+           <span>{candidate.resume.basic.gender}</span>
+           <span>{candidate.resume.basic.education}</span>
+-          <span>{candidate.resume.basic.experience}年经验</span>
++          <span>{candidate.resume.basic.experienceKnown === false ? '年限未知' : candidate.resume.basic.experience + '年经验'}</span>
+         </div>
+         <div className="school-info">
+-          {candidate.resume.basic.school} · {candidate.resume.basic.major}
++          {[candidate.resume.basic.school, candidate.resume.basic.major].filter(Boolean).join(' · ')}
+         </div>
+       </div>
+ 
+-      {/* 匹配结果 */}
++      {local && <section className="detail-section">
++        <h4>初筛</h4>
++        <p>依据 {local.reason}</p>
++        <p>待核实 {local.check}</p>
++      </section>}
+       {activeJD && (
+         <div className="detail-section">
+           <div className="section-header">
+@@ -113,11 +118,11 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
+             )}
+           </div>
+ 
+-          {result ? (
++          {detailResult ? (
+             <div className="match-result">
+-              <div className={`overall-score ${getScoreClass(result.score)}`}>
+-                <span className="score">{result.score}</span>
+-                <span className="label">匹配度</span>
++              <div className={`overall-score ${getScoreClass(detailResult.score)}`}>
++                <span className="score">{detailResult.score}</span>
++                <span className="label">AI 匹配度</span>
+               </div>
+ 
+               {detailResult && (
+diff --git a/src/sidebar/CandidateList.tsx b/src/sidebar/CandidateList.tsx
+index 7bf52ea1..0523956b 100644
+--- a/src/sidebar/CandidateList.tsx
++++ b/src/sidebar/CandidateList.tsx
+@@ -1,135 +1,41 @@
+-/**
+- * 候选人列表组件
+- */
+-
+-import React from 'react';
+-import { Candidate, useCandidateStore } from '../stores/candidates';
+-import { JDProfile } from '../types/jd';
+-import { quickMatch } from '../services/matcher';
+-import { PlatformAdapter } from '../types/platform';
+ import { useSettingsStore } from '../stores/settings';
++import type { Candidate } from '../stores/candidates';
++import type { JDProfile } from '../types/jd';
++import { screenResume } from './screening';
+ 
+-interface CandidateListProps {
++interface Props {
+   candidates: Candidate[];
+   activeJD: JDProfile | null;
+-  adapter: PlatformAdapter;
+   onSelect: (candidate: Candidate) => void;
+ }
+ 
+-const CandidateList: React.FC<CandidateListProps> = ({ candidates, activeJD, adapter, onSelect }) => {
+-  const threshold = useSettingsStore(state => state.settings.match.defaultThreshold);
+-  const analyzing = useCandidateStore(state => state.analyzing);
+-  const getScore = (candidate: Candidate): number => {
+-    if (candidate.detailResult && candidate.jdId === activeJD?.id) {
+-      return candidate.detailResult.score;
+-    }
+-    if (candidate.quickResult && candidate.jdId === activeJD?.id) {
+-      return candidate.quickResult.score;
+-    }
+-    if (activeJD) {
+-      return quickMatch(candidate.resume, activeJD).score;
+-    }
+-    return 0;
+-  };
+-
+-  const getScoreClass = (score: number): string => {
+-    if (score >= threshold) return 'high';
+-    if (score >= 40) return 'medium';
+-    return 'low';
+-  };
+-
+-  const getStatusText = (status: Candidate['status']): string => {
+-    switch (status) {
+-      case 'pending':
+-        return '待分析';
+-      case 'analyzing':
+-        return '分析中';
+-      case 'ready':
+-        return '已分析';
+-      case 'sending':
+-        return '发送中';
+-      case 'sent':
+-        return '已发送';
+-      case 'error':
+-        return '错误';
+-      default:
+-        return '';
+-    }
+-  };
+-
+-  const handleBatchAnalyze = () => {
+-    if (activeJD) {
+-      useCandidateStore.getState().analyzeAll(activeJD, adapter);
+-    }
+-  };
+-
+-  return (
+-    <div className="candidate-list">
+-      <div className="list-header">
+-        <span>
+-          候选人
+-          <span style={{ marginLeft: '6px', fontWeight: '400', color: 'var(--ra-text-faint)' }}>
+-            {candidates.length}
+-          </span>
++export default function CandidateList({ candidates, activeJD, onSelect }: Props) {
++  const showReason = useSettingsStore(state => state.settings.display.showReason);
++  return <div className="candidate-list">
++    <div className="list-header"><span>智联原序</span><span>共 {candidates.length} 人</span></div>
++    {!candidates.length && <p className="empty-state">当前页暂无候选人</p>}
++    {candidates.map(candidate => {
++      const { resume } = candidate;
++      const { basic } = resume;
++      const ai = activeJD && activeJD.id === candidate.jdId && candidate.detailResult;
++      const local = activeJD && screenResume(resume, activeJD);
++      const reason = (showReason && ai && ai.workMatch.highlights[0]) || local?.reason;
++      const check = (showReason && ai && ai.concerns[0]) || local?.check;
++      return <button type="button" className="ra-row" key={resume.id} onClick={() => onSelect(candidate)}>
++        <span className="ra-person">
++          <strong title={basic.name}>{basic.name || '姓名未知'}</strong>
++          <span>{basic.experienceKnown === false ? '年限未知' : basic.experience + ' 年'} · {basic.education || '学历未知'}</span>
++          {activeJD && <b>{ai ? 'AI ' + ai.score : '初筛'}</b>}
+         </span>
+-        {activeJD && candidates.length > 0 && (
+-          <button className="ra-btn ra-btn-secondary" onClick={handleBatchAnalyze} disabled={analyzing}>
+-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
+-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+-              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+-              <line x1="12" y1="22.08" x2="12" y2="12"></line>
+-            </svg>
+-            批量分析
+-          </button>
+-        )}
+-      </div>
+-
+-      {candidates.length === 0 ? (
+-        <div className="empty-state">
+-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--ra-text-faint)', marginBottom: '12px' }}>
+-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+-            <circle cx="9" cy="7" r="4"></circle>
+-            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+-            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+-          </svg>
+-          <p>暂无候选人数据</p>
+-          <p className="hint">请浏览招聘平台的简历列表页</p>
+-        </div>
+-      ) : (
+-        <div className="list-content">
+-          {candidates.map((candidate) => {
+-            const score = getScore(candidate);
+-            const scoreClass = getScoreClass(score);
+-
+-            return (
+-              <div
+-                key={candidate.resume.id}
+-                className="candidate-card"
+-                onClick={() => onSelect(candidate)}
+-              >
+-                <div className="card-header">
+-                  <span className="name">{candidate.resume.basic.name}</span>
+-                  <span className={`match-score ${scoreClass}`}>{score}</span>
+-                </div>
+-                <div className="card-info">
+-                  <span>{candidate.resume.basic.education}</span>
+-                  <span>{candidate.resume.basic.experience}年经验</span>
+-                </div>
+-                <div className="card-intention">
+-                  {candidate.resume.intention.position}
+-                </div>
+-                <div className="card-status">
+-                  <span className={`status ${candidate.status}`}>
+-                    {getStatusText(candidate.status)}
+-                  </span>
+-                </div>
+-              </div>
+-            );
+-          })}
+-        </div>
+-      )}
+-    </div>
+-  );
+-};
+-
+-export default CandidateList;
++        {candidate.status === 'sent' && <small>已发送</small>}
++        {candidate.status === 'sending' && <small>发送中</small>}
++        {candidate.status === 'analyzing' && <small>分析中</small>}
++        {candidate.status === 'error' && <small>操作失败，查看详情</small>}
++        {local && <>
++          <span className="ra-line"><b>依据</b><span title={reason}>{reason}</span></span>
++          <span className="ra-line"><b>待核实</b><span title={check}>{check}</span></span>
++        </>}
++      </button>;
++    })}
++  </div>;
++}
+diff --git a/src/sidebar/JDManager.tsx b/src/sidebar/JDManager.tsx
+index 138a073b..8a52ca88 100644
+--- a/src/sidebar/JDManager.tsx
++++ b/src/sidebar/JDManager.tsx
+@@ -14,7 +14,7 @@ interface JDManagerProps {
+ const JDManager: React.FC<JDManagerProps> = ({ onBack }) => {
+   const { jds, activeJD, createJD, updateJD, deleteJD, setActiveJD } = useJDStore();
+   const [editingJD, setEditingJD] = useState<JDProfile | null>(null);
+-  const [isCreating, setIsCreating] = useState(false);
++  const [isCreating, setIsCreating] = useState(jds.length === 0);
+   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
+ 
+   const handleCreate = () => {
+diff --git a/src/sidebar/JDSelector.tsx b/src/sidebar/JDSelector.tsx
+index 192221ba..82aacacf 100644
+--- a/src/sidebar/JDSelector.tsx
++++ b/src/sidebar/JDSelector.tsx
+@@ -22,7 +22,7 @@ const JDSelector: React.FC<JDSelectorProps> = ({ jds, activeJD, onSelect, onMana
+             <path d="M12 20h9"></path>
+             <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+           </svg>
+-          管理
++          {jds.length ? '管理' : '新建职位'}
+         </button>
+       </div>
+       <select
+diff --git a/src/sidebar/index.tsx b/src/sidebar/index.tsx
+index f741f1a8..2d5e4782 100644
+--- a/src/sidebar/index.tsx
++++ b/src/sidebar/index.tsx
+@@ -24,10 +24,31 @@ const Sidebar: React.FC<SidebarProps> = ({ adapter }) => {
+   const [viewMode, setViewMode] = useState<ViewMode>('list');
+   const [collapsed, setCollapsed] = useState(false);
+ 
++  const visibility = React.useRef({ collapsed: false, touched: false });
++  const toggleSidebar = React.useCallback(() => {
++    const next = !visibility.current.collapsed;
++    visibility.current = { collapsed: next, touched: true };
++    setCollapsed(next);
++    void chrome.storage.local.set({sidebarCollapsed: next}).catch(() => undefined);
++  }, []);
++
++  useEffect(() => {
++    let mounted = true;
++    void chrome.storage.local.get('sidebarCollapsed').then(data => {
++      if (mounted && !visibility.current.touched && data.sidebarCollapsed === true) {
++        visibility.current.collapsed = true;
++        setCollapsed(true);
++      }
++    }).catch(() => undefined);
++    return () => { mounted = false; };
++  }, []);
++
+   const { jds, activeJD, loadJDs } = useJDStore();
+   const { candidates, selectedCandidate, selectCandidate, setCandidates } = useCandidateStore();
+   const { loadSettings, settings } = useSettingsStore();
+ 
++  const [readFailed, setReadFailed] = useState(false);
++
+   // 初始化
+   useEffect(() => {
+     loadSettings();
+@@ -44,49 +65,47 @@ const Sidebar: React.FC<SidebarProps> = ({ adapter }) => {
+     const handleRouteChange = () => {
+       try {
+         const items = adapter.extractListItems();
+-        if (items.length) setCandidates(items.map(item => item.basicInfo));
+-        else {
+-          try { setCandidates([adapter.extractResumeDetail()]); }
+-          catch { setCandidates([]); }
+-        }
+-      } catch (error) { console.error('提取简历失败:', error); }
++        if (!items.length && new URLSearchParams(location.search).has('resumeNumber')) {
++          setCandidates([adapter.extractResumeDetail()]);
++        } else setCandidates(items.map(item => item.basicInfo));
++        setReadFailed(false);
++      } catch {
++        setCandidates([]);
++        setReadFailed(true);
++      }
+     };
+ 
+     window.addEventListener('routeChange', handleRouteChange);
+     handleRouteChange();
+-    const toggleSidebar = () => setCollapsed(value => !value);
++
+     window.addEventListener('toggleSidebar', toggleSidebar);
+ 
+     return () => {
+       window.removeEventListener('routeChange', handleRouteChange);
+       window.removeEventListener('toggleSidebar', toggleSidebar);
+     };
+-  }, [adapter, setCandidates]);
++  }, [adapter, setCandidates, toggleSidebar]);
+ 
+   useEffect(() => {
+     const container = document.getElementById('recruitment-assistant-sidebar');
+     container?.classList.toggle('collapsed', collapsed);
+     if (container) {
+-      container.style.width = collapsed ? '48px' : settings.display.sidebarWidth + 'px';
++      container.style.width = collapsed ? '28px' : settings.display.sidebarWidth + 'px';
+       container.style.setProperty('--ra-success', settings.display.scoreColors.high);
+       container.style.setProperty('--ra-warning', settings.display.scoreColors.medium);
+       container.style.setProperty('--ra-error', settings.display.scoreColors.low);
+     }
+   }, [collapsed, settings.display.sidebarWidth, settings.display.scoreColors]);
+ 
+-  if (collapsed) {
+-    return (
+-      <div className="collapsed-sidebar" onClick={() => setCollapsed(false)}>
+-        <span>展开</span>
+-      </div>
+-    );
+-  }
+-
+   return (
+-    <div className="sidebar-container">
++    <>
++    {collapsed && <button type="button" className="collapsed-sidebar" aria-label="展开侧边栏" onClick={toggleSidebar}>
++      <span>展开</span>
++    </button>}
++    <div className="sidebar-container" hidden={collapsed}>
+       <Header
+         collapsed={collapsed}
+-        onToggle={() => setCollapsed(!collapsed)}
++        onToggle={toggleSidebar}
+         onSettings={() => setViewMode(viewMode === 'settings' ? 'list' : 'settings')}
+       />
+ 
+@@ -103,11 +122,13 @@ const Sidebar: React.FC<SidebarProps> = ({ adapter }) => {
+             onManage={() => setViewMode('jdManager')}
+           />
+ 
+-          {viewMode === 'list' && (
++          {viewMode === 'list' && readFailed && <div role="alert">列表读取失败
++            <button onClick={() => window.dispatchEvent(new Event('routeChange'))}>重试</button>
++          </div>}
++          {viewMode === 'list' && !readFailed && (
+             <CandidateList
+               candidates={candidates}
+               activeJD={activeJD}
+-              adapter={adapter}
+               onSelect={(c) => {
+                 selectCandidate(c);
+                 setViewMode('detail');
+@@ -126,6 +147,7 @@ const Sidebar: React.FC<SidebarProps> = ({ adapter }) => {
+         </>
+       )}
+     </div>
++    </>
+   );
+ };
+ 
+diff --git a/src/sidebar/screening.ts b/src/sidebar/screening.ts
+new file mode 100644
+index 00000000..fa476c16
+--- /dev/null
++++ b/src/sidebar/screening.ts
+@@ -0,0 +1,30 @@
++import type { ResumeData } from '../types/resume';
++import type { JDProfile } from '../types/jd';
++
++const levels = ['初中', '高中', '中专', '大专', '本科', '硕士', '博士'];
++
++export function screenResume({ basic, skills }: ResumeData, job: JDProfile) {
++  const req = job.requirements;
++  const gaps: string[] = [];
++  const facts: string[] = [];
++  const questions: string[] = [];
++  if (req.education && req.education !== '不限') {
++    const actual = levels.indexOf(basic.education);
++    const minimum = levels.indexOf(req.education.replace(/及以上$/, ''));
++    if (actual < 0 || minimum < 0) questions.push('学历');
++    else if (actual < minimum) gaps.push(basic.education + '低于要求的' + req.education);
++    else facts.push(basic.education);
++  }
++  if (req.experience > 0) {
++    if (basic.experienceKnown === false) questions.push('工作年限');
++    else if (basic.experience < req.experience) gaps.push('经验少于要求的 ' + req.experience + ' 年');
++    else facts.push(basic.experience + ' 年经验');
++  }
++  const requiredSkill = req.skills.find(skill => !skills.includes(skill));
++  if (requiredSkill) questions.push(requiredSkill + ' 项目经验');
++  else if (!skills.length) questions.push('列表未提供技能信息');
++  const reason = [...gaps, facts.length ? facts.join('、') + (facts.length > 1 ? '均符合要求' : '符合要求') : '']
++    .filter(Boolean).join('，') || (questions.includes('学历') || questions.includes('工作年限')
++      ? '已读资料不足以判断' : '当前岗位未设置初筛条件');
++  return { reason, check: questions.join('、') || '项目职责与贡献' };
++}
+diff --git a/src/types/resume.ts b/src/types/resume.ts
+index de2edee7..0e604951 100644
+--- a/src/types/resume.ts
++++ b/src/types/resume.ts
+@@ -14,6 +14,7 @@ export interface ResumeData {
+     education: string;
+     major: string;
+     school: string;
++    experienceKnown?: boolean;
+     experience: number;
+     location: string;
+     phone?: string;      // 脱敏后隐藏
+diff --git a/tests/integration/content-script.test.tsx b/tests/integration/content-script.test.tsx
+index 7a3e458a..2e54e425 100644
+--- a/tests/integration/content-script.test.tsx
++++ b/tests/integration/content-script.test.tsx
+@@ -26,3 +26,12 @@ it('扩展按钮可切换侧边栏，重复初始化不会重复注册或挂载'
+   expect(screen.getByRole('heading', { name: '招聘助手' })).toBeInTheDocument();
+   expect(document.querySelectorAll('#recruitment-assistant-sidebar')).toHaveLength(1);
+ });
++
++it('restores the handle and saves only the new visibility preference', async () => {
++  vi.mocked(chrome.storage.local.get).mockResolvedValue({ sidebarCollapsed: true });
++  await act(async () => { stop = onExecute(); });
++  const handle = screen.getByRole('button', { name: '展开侧边栏' });
++  await act(async () => { handle.click(); });
++  expect(chrome.storage.local.set).toHaveBeenCalledWith({sidebarCollapsed:false});
++  expect(screen.getByRole('button', {name:'收起侧边栏'})).toBeVisible();
++});
+diff --git a/tests/integration/screening.test.tsx b/tests/integration/screening.test.tsx
+new file mode 100644
+index 00000000..ce8bb7b1
+--- /dev/null
++++ b/tests/integration/screening.test.tsx
+@@ -0,0 +1,40 @@
++import React from 'react';
++import { expect, it, vi } from 'vitest';
++import { render, fireEvent, screen } from '@testing-library/react';
++import CandidateList from '../../src/sidebar/CandidateList';
++import { ZhilianAdapter } from '../../src/content/platforms/zhilian';
++import { screenResume } from '../../src/sidebar/screening';
++import { resume, jd } from '../fixtures';
++
++it('preserves 30 rows and distinguishes missing years from zero without opening resumes', () => {
++  document.body.innerHTML = '<div class="resume-list">' + Array.from({length:30}, (_, i) =>
++    '<div class="resume-item" data-id="'+i+'"><b class="name">人员'+i+'</b><i class="education">本科</i><i class="experience">'+(['','0年','5年'][i] ?? '3年')+'</i></div>').join('') + '</div>';
++  const adapter = new ZhilianAdapter();
++  const load = vi.spyOn(adapter, 'loadResumeDetail');
++  const send = vi.spyOn(adapter, 'sendMessage');
++  const candidates = adapter.extractListItems().map(({basicInfo}) => ({resume:basicInfo,status:'pending' as const}));
++  const props = { candidates, adapter, onSelect:vi.fn() };
++  const view = render(<CandidateList {...props} activeJD={null}/>);
++  expect(screen.queryByText('初筛')).toBeNull();
++  view.rerender(<CandidateList {...props} activeJD={{...jd,requirements:{...jd.requirements,experience:4}}}/>);
++  const rows = screen.getAllByRole('button');
++  expect(rows).toHaveLength(30);
++  expect(rows[0]).toHaveTextContent('年限未知');
++  expect(rows[1]).toHaveTextContent('0 年');
++  expect(rows[1]).toHaveTextContent('少于要求的 4 年');
++  expect(rows[2]).toHaveTextContent('均符合要求');
++  expect(rows[2]).toHaveTextContent('React');
++  fireEvent.click(rows[2]);
++  expect(props.onSelect).toHaveBeenCalledWith(candidates[2]);
++  expect(load).not.toHaveBeenCalled();
++  expect(send).not.toHaveBeenCalled();
++});
++
++it('does not infer a mismatch from unrecognized education or missing experience', () => {
++  const partial = {...resume, basic:{...resume.basic,education:'未提供',experienceKnown:false}, skills:[]};
++  const result = screenResume(partial, jd);
++  expect(result.reason).toBe('已读资料不足以判断');
++  expect(result.check).toContain('学历、工作年限');
++  expect(screenResume(partial, {...jd,requirements:{...jd.requirements,experience:0,education:'不限'}}).reason)
++    .toBe('当前岗位未设置初筛条件');
++});
