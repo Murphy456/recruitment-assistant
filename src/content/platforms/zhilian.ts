@@ -36,6 +36,7 @@ export class ZhilianAdapter implements PlatformAdapter {
   name = 'zhilian';
   private config = ZHILIAN_CONFIG;
   private items = new Map<string, { element: HTMLElement; resume: ResumeData }>();
+  private duplicates = new Set<string>();
   private detail: Element | null = null;
   private activeResumeId?: string;
 
@@ -72,6 +73,7 @@ export class ZhilianAdapter implements PlatformAdapter {
     const itemElements = document.querySelectorAll(this.config.selectors.listPage.item);
 
     this.items.clear();
+    this.duplicates.clear();
     itemElements.forEach((el) => {
       const name = safeExtractText(el.querySelector(this.config.selectors.listPage.name));
       const position = safeExtractText(el.querySelector(this.config.selectors.listPage.position));
@@ -91,6 +93,7 @@ export class ZhilianAdapter implements PlatformAdapter {
             education,
             major: '',
             school: '',
+            experienceKnown: /^\d+\s*年/.test(experience),
             experience: this.parseExperience(experience),
             location: '',
           },
@@ -106,6 +109,7 @@ export class ZhilianAdapter implements PlatformAdapter {
         },
       };
       items.push(item);
+      if (this.items.has(item.basicInfo.id)) this.duplicates.add(item.basicInfo.id);
       this.items.set(item.basicInfo.id, { element: item.element, resume: item.basicInfo });
     });
 
@@ -166,29 +170,39 @@ export class ZhilianAdapter implements PlatformAdapter {
   }
 
   async loadResumeDetail(resume: ResumeData): Promise<ResumeData> {
+    if (this.duplicates.has(resume.id)) throw new Error('编号重复，请核对目标简历');
     const matches = (container: Element) => {
       if (container.hasAttribute('hidden') || container.getAttribute('aria-hidden') === 'true') return false;
-      const hasIdentity = container.hasAttribute('data-resume-id') || container.hasAttribute('data-resume-number') ||
-        new URL(window.location.href).searchParams.has('resumeNumber');
-      if (hasIdentity) return this.getResumeId(container, true) === resume.id;
+      const hasIdentity = container.hasAttribute('data-resume-id') || container.hasAttribute('data-resume-number');
+
       const name = safeExtractText(container.querySelector('.basic-info .name'));
+      if (hasIdentity || container.querySelector('a[href*="resumeNumber="]')) {
+        return this.getResumeId(container, true) === resume.id && (!name || !resume.basic.name || name === resume.basic.name);
+      }
       const sameName = [...this.items.values()].filter(item => item.resume.basic.name === resume.basic.name);
-      return !!name && name === resume.basic.name && sameName.length <= 1;
+      const single = !this.items.size && this.getResumeId(container,true) === resume.id;
+      return !!name && name === resume.basic.name && (sameName.length === 1 || single);
     };
-    const find = () => [...document.querySelectorAll(this.config.selectors.detailPage.container)].find(matches);
+    const find = () => {
+      const targets = [...document.querySelectorAll(this.config.selectors.detailPage.container)].filter(matches);
+      return targets.length === 1 ? targets[0] : undefined;
+    };
     if (!find()) {
       const item = this.items.get(resume.id);
-      if (!item?.element.isConnected) throw new Error('未找到该候选人的简历，请刷新列表后重试');
+      if (!item?.element.isConnected || this.getResumeId(item.element) !== resume.id) throw new Error('未找到该候选人的简历，请刷新列表后重试');
       (item.element.querySelector<HTMLElement>('.name') || item.element).click();
     }
     const container = await waitForValue(find, 5000);
-    if (!container) throw new Error('无法确认该候选人的简历详情，请在平台打开对应简历后重试');
+    if (!container || !container.isConnected || find() !== container) throw new Error('无法确认该候选人的简历详情，请在平台打开对应简历后重试');
     this.detail = container;
     this.activeResumeId = resume.id;
     const detail = this.extractResumeDetail();
+    if (detail.id !== resume.id || this.duplicates.has(resume.id)) throw new Error('请核对目标简历后重试');
     return {
       ...detail,
-      basic: { ...resume.basic, ...Object.fromEntries(Object.entries(detail.basic).filter(([, value]) => value !== '' && value !== 0)) },
+      basic: { ...resume.basic, ...Object.fromEntries(Object.entries(detail.basic).filter(([, value]) => value !== '' && value !== 0)),
+        experienceKnown: detail.basic.experienceKnown || resume.basic.experienceKnown,
+        experience: detail.basic.experienceKnown ? detail.basic.experience : resume.basic.experience },
       intention: { ...resume.intention, ...Object.fromEntries(Object.entries(detail.intention).filter(([, value]) => value !== '')) },
     };
   }
@@ -235,7 +249,7 @@ export class ZhilianAdapter implements PlatformAdapter {
         education: '',
         major: '',
         school: '',
-        experience: 0,
+        experienceKnown: false, experience: 0,
         location: '',
       };
     }
@@ -251,6 +265,7 @@ export class ZhilianAdapter implements PlatformAdapter {
       education: this.parseEducation(text),
       major: this.parseMajor(text),
       school: this.parseSchool(text),
+      experienceKnown: /\d+\s*年/.test(text),
       experience: this.parseExperience(text),
       location: this.parseLocation(text),
     };

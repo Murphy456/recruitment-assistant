@@ -26,3 +26,12 @@ it('扩展按钮可切换侧边栏，重复初始化不会重复注册或挂载'
   expect(screen.getByRole('heading', { name: '招聘助手' })).toBeInTheDocument();
   expect(document.querySelectorAll('#recruitment-assistant-sidebar')).toHaveLength(1);
 });
+
+it('restores the handle and saves only the new visibility preference', async () => {
+  vi.mocked(chrome.storage.local.get).mockResolvedValue({ sidebarCollapsed: true });
+  await act(async () => { stop = onExecute(); });
+  const handle = screen.getByRole('button', { name: '展开侧边栏' });
+  await act(async () => { handle.click(); });
+  expect(chrome.storage.local.set).toHaveBeenCalledWith({sidebarCollapsed:false});
+  expect(screen.getByRole('button', {name:'收起侧边栏'})).toBeVisible();
+});

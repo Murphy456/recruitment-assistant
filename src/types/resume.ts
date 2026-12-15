@@ -14,6 +14,7 @@ export interface ResumeData {
     education: string;
     major: string;
     school: string;
+    experienceKnown?: boolean;
     experience: number;
     location: string;
     phone?: string;      // 脱敏后隐藏

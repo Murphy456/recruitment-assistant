@@ -29,3 +29,20 @@ it('读取所选候选人的详情，并向该候选人发送招呼', async () =
   expect(await adapter.sendMessage('您好李四', selected.id)).toBe(true);
   expect(clicked).toEqual(['two']);
 });
+
+it('does not accept an old same-name overlay merely because the URL changed', async () => {
+  const original = location.href;
+  vi.useFakeTimers();
+  try {
+    history.replaceState(null,'','?resumeNumber=two');
+    document.body.innerHTML = '<div class="resume-item" data-resume-id="one"><span class="name">同名</span></div><div class="resume-item" data-resume-id="two"><span class="name">同名</span></div><div class="resume-detail"><div class="basic-info"><span class="name">同名</span></div></div>';
+    const adapter = new ZhilianAdapter();
+    const second = adapter.extractListItems()[1].basicInfo;
+    const pending = expect(adapter.loadResumeDetail(second)).rejects.toThrow('无法确认');
+    await vi.advanceTimersByTimeAsync(5100);
+    await pending;
+  } finally {
+    history.replaceState(null,'',original);
+    vi.useRealTimers();
+  }
+});

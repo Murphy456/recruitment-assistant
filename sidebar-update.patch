@@ -1,0 +1,3065 @@
+diff --git a/docs/sidebar-verification.md b/docs/sidebar-verification.md
+new file mode 100644
+index 00000000..bcbff063
+--- /dev/null
++++ b/docs/sidebar-verification.md
+@@ -0,0 +1,31 @@
++# 招聘助手侧栏验收记录
++
++2026-12-14 · 源码基线 a9593da5 · 验收提交 1b618329 · Windows / Node 24.15.0 / Vitest 4.1.4 / Vite 5.4.21
++
++## 本地集成
++
++使用 sidebar-source-update.zip 时，将其中的 src、tests、docs 合并到 a9593da5 的仓库根目录，保留其他文件。也可以直接执行 git apply sidebar-update.patch。两种方式选一种即可。这个更新已包含前两票源码，并恢复被构建结果覆盖的选项页和弹窗 HTML。根目录已有的旧扩展文件没有删除，不作为本次构建入口。
++
++测试插件时，把 sidebar-03-09-extension.zip 单独解压到空目录，通过 Chrome 的“加载已解压的扩展程序”选择其中含 manifest.json 的目录。请勿解压到仓库根目录。
++
++## 自动化验证
++
++| 范围 | 实际结果和证据 |
++|---|---|
++| 类型和代码检查 | tsc --noEmit、ESLint src --ext ts,tsx --max-warnings 0 均无诊断 |
++| 全量回归 | vitest run --maxWorkers=3 --testTimeout=30000，15 个文件 93 项通过。仅使用模拟候选人、模型和消息 |
++| 生产构建 | 按 vite.config.ts 的 React、CRX、public/manifest.json 与别名设置，直接调用 Vite build API，生成 dist。当前机器禁止 esbuild 遍历上级目录，未验证标准 npm run build 在本机通过 |
++| T01–T04 | screening、order、sidebar-flow 覆盖 30 行原序、未知与零年、四人分组、70/80 阈值重排。单人分析和切换顺序不触发额外请求 |
++| T05–T08 | manual、candidate-detail、zhilian-workflow 覆盖 30 选 3、去重、失败重试 1 人、同名旧弹层、已联系、换页中断与岗位编辑后的迟到响应 |
++| T09–T11 | sidebar-flow、content-script、analysis-privacy、message-delivery 覆盖连续浏览、焦点、折叠偏好、逐字引用和非原文提示、脱敏与模拟发送。未向真实候选人发送消息 |
++
++回归期间发现列表与详情复用相同 React 键，导致返回丢焦点。已对键分组并复测。发送失败测试受跨页面联系记录影响，已隔离测试状态并补充发送中翻页的防重复用例。模拟 DOM 不能验证像素位置、实际点击穿透和登录站点结构。
++
++## 登录后人工验收 · 待执行
++
++本次未提供获准的智联测试账号和样本。以下项目尚无实测结论，不能据此判定上线验收通过。
++
++- 搜索列表、潜在人才、单份简历各核对候选人身份和岗位。重点检查真实详情选择器、同名、延迟加载、弹层、换页和筛选变化，尤其是地址不变的页面切换。
++- 分别在 1366 × 768 和 1920 × 1080 下测试 100% 与 125% 缩放。检查长姓名、长职位、20 人以上滚动、长详情、返回行偏移、末行重试和横向溢出。
++- 明暗主题下核对原站文字、复选框和按钮，确认把手以外区域可操作。复查键盘焦点、弹窗开关、刷新恢复和重复挂载。
++- 以授权样本及模拟 AI 验证中途断网、单独恢复及异常结果。发送只使用模拟消息。记录浏览器版本、窗口、缩放、实际结果和已脱敏截图。
+diff --git a/src/content/platforms/zhilian.ts b/src/content/platforms/zhilian.ts
+index f69e6638..1d031c76 100644
+--- a/src/content/platforms/zhilian.ts
++++ b/src/content/platforms/zhilian.ts
+@@ -36,6 +36,7 @@ export class ZhilianAdapter implements PlatformAdapter {
+   name = 'zhilian';
+   private config = ZHILIAN_CONFIG;
+   private items = new Map<string, { element: HTMLElement; resume: ResumeData }>();
++  private duplicates = new Set<string>();
+   private detail: Element | null = null;
+   private activeResumeId?: string;
+ 
+@@ -72,6 +73,7 @@ export class ZhilianAdapter implements PlatformAdapter {
+     const itemElements = document.querySelectorAll(this.config.selectors.listPage.item);
+ 
+     this.items.clear();
++    this.duplicates.clear();
+     itemElements.forEach((el) => {
+       const name = safeExtractText(el.querySelector(this.config.selectors.listPage.name));
+       const position = safeExtractText(el.querySelector(this.config.selectors.listPage.position));
+@@ -91,6 +93,7 @@ export class ZhilianAdapter implements PlatformAdapter {
+             education,
+             major: '',
+             school: '',
++            experienceKnown: /^\d+\s*年/.test(experience),
+             experience: this.parseExperience(experience),
+             location: '',
+           },
+@@ -106,6 +109,7 @@ export class ZhilianAdapter implements PlatformAdapter {
+         },
+       };
+       items.push(item);
++      if (this.items.has(item.basicInfo.id)) this.duplicates.add(item.basicInfo.id);
+       this.items.set(item.basicInfo.id, { element: item.element, resume: item.basicInfo });
+     });
+ 
+@@ -166,29 +170,39 @@ export class ZhilianAdapter implements PlatformAdapter {
+   }
+ 
+   async loadResumeDetail(resume: ResumeData): Promise<ResumeData> {
++    if (this.duplicates.has(resume.id)) throw new Error('编号重复，请核对目标简历');
+     const matches = (container: Element) => {
+       if (container.hasAttribute('hidden') || container.getAttribute('aria-hidden') === 'true') return false;
+-      const hasIdentity = container.hasAttribute('data-resume-id') || container.hasAttribute('data-resume-number') ||
+-        new URL(window.location.href).searchParams.has('resumeNumber');
+-      if (hasIdentity) return this.getResumeId(container, true) === resume.id;
++      const hasIdentity = container.hasAttribute('data-resume-id') || container.hasAttribute('data-resume-number');
++
+       const name = safeExtractText(container.querySelector('.basic-info .name'));
++      if (hasIdentity || container.querySelector('a[href*="resumeNumber="]')) {
++        return this.getResumeId(container, true) === resume.id && (!name || !resume.basic.name || name === resume.basic.name);
++      }
+       const sameName = [...this.items.values()].filter(item => item.resume.basic.name === resume.basic.name);
+-      return !!name && name === resume.basic.name && sameName.length <= 1;
++      const single = !this.items.size && this.getResumeId(container,true) === resume.id;
++      return !!name && name === resume.basic.name && (sameName.length === 1 || single);
++    };
++    const find = () => {
++      const targets = [...document.querySelectorAll(this.config.selectors.detailPage.container)].filter(matches);
++      return targets.length === 1 ? targets[0] : undefined;
+     };
+-    const find = () => [...document.querySelectorAll(this.config.selectors.detailPage.container)].find(matches);
+     if (!find()) {
+       const item = this.items.get(resume.id);
+-      if (!item?.element.isConnected) throw new Error('未找到该候选人的简历，请刷新列表后重试');
++      if (!item?.element.isConnected || this.getResumeId(item.element) !== resume.id) throw new Error('未找到该候选人的简历，请刷新列表后重试');
+       (item.element.querySelector<HTMLElement>('.name') || item.element).click();
+     }
+     const container = await waitForValue(find, 5000);
+-    if (!container) throw new Error('无法确认该候选人的简历详情，请在平台打开对应简历后重试');
++    if (!container || !container.isConnected || find() !== container) throw new Error('无法确认该候选人的简历详情，请在平台打开对应简历后重试');
+     this.detail = container;
+     this.activeResumeId = resume.id;
+     const detail = this.extractResumeDetail();
++    if (detail.id !== resume.id || this.duplicates.has(resume.id)) throw new Error('请核对目标简历后重试');
+     return {
+       ...detail,
+-      basic: { ...resume.basic, ...Object.fromEntries(Object.entries(detail.basic).filter(([, value]) => value !== '' && value !== 0)) },
++      basic: { ...resume.basic, ...Object.fromEntries(Object.entries(detail.basic).filter(([, value]) => value !== '' && value !== 0)),
++        experienceKnown: detail.basic.experienceKnown || resume.basic.experienceKnown,
++        experience: detail.basic.experienceKnown ? detail.basic.experience : resume.basic.experience },
+       intention: { ...resume.intention, ...Object.fromEntries(Object.entries(detail.intention).filter(([, value]) => value !== '')) },
+     };
+   }
+@@ -235,7 +249,7 @@ export class ZhilianAdapter implements PlatformAdapter {
+         education: '',
+         major: '',
+         school: '',
+-        experience: 0,
++        experienceKnown: false, experience: 0,
+         location: '',
+       };
+     }
+@@ -251,6 +265,7 @@ export class ZhilianAdapter implements PlatformAdapter {
+       education: this.parseEducation(text),
+       major: this.parseMajor(text),
+       school: this.parseSchool(text),
++      experienceKnown: /\d+\s*年/.test(text),
+       experience: this.parseExperience(text),
+       location: this.parseLocation(text),
+     };
+diff --git a/src/content/styles/main.css b/src/content/styles/main.css
+index 69437f97..8f682b5b 100644
+--- a/src/content/styles/main.css
++++ b/src/content/styles/main.css
+@@ -6,11 +6,11 @@
+ /* ========================================
+    CSS 变量系统 - 支持亮/暗主题
+    ======================================== */
+-:root {
+-  /* 主色调 - 紫色系 */
+-  --ra-accent-h: 258;
++#recruitment-assistant-sidebar {
++  /* 主色调 - 深青绿 */
++  --ra-accent-h: 172;
+   --ra-accent-s: 88%;
+-  --ra-accent-l: 66%;
++  --ra-accent-l: 22%;
+ 
+   /* 功能色 */
+   --ra-success-h: 144;
+@@ -48,7 +48,7 @@
+ 
+ /* 亮色主题 */
+ @media (prefers-color-scheme: light) {
+-  :root {
++  #recruitment-assistant-sidebar {
+     --ra-accent: hsl(var(--ra-accent-h), var(--ra-accent-s), var(--ra-accent-l));
+     --ra-accent-hover: hsl(calc(var(--ra-accent-h) - 3), calc(var(--ra-accent-s) * 1.02), calc(var(--ra-accent-l) * 1.15));
+     --ra-accent-light: hsla(var(--ra-accent-h), var(--ra-accent-s), var(--ra-accent-l), 0.1);
+@@ -86,7 +86,7 @@
+ 
+ /* 暗色主题 */
+ @media (prefers-color-scheme: dark) {
+-  :root {
++  #recruitment-assistant-sidebar {
+     --ra-accent: hsl(var(--ra-accent-h), var(--ra-accent-s), calc(var(--ra-accent-l) * 1.15));
+     --ra-accent-hover: hsl(calc(var(--ra-accent-h) - 5), calc(var(--ra-accent-s) * 1.05), calc(var(--ra-accent-l) * 1.29));
+     --ra-accent-light: hsla(var(--ra-accent-h), var(--ra-accent-s), var(--ra-accent-l), 0.15);
+@@ -125,7 +125,7 @@
+ /* ========================================
+    基础重置
+    ======================================== */
+-* {
++#recruitment-assistant-sidebar * {
+   box-sizing: border-box;
+ }
+ 
+@@ -136,7 +136,8 @@
+   position: fixed;
+   top: 0;
+   right: 0;
+-  width: 360px;
++  width: 320px;
++  max-width: 100vw;
+   height: 100vh;
+   z-index: 999999;
+   background: var(--ra-bg-primary);
+@@ -151,13 +152,18 @@
+ }
+ 
+ #recruitment-assistant-sidebar.collapsed {
+-  width: 48px;
++  width: 28px;
++  height: 48px;
++  top: 50%;
++  transform: translateY(-50%);
+ }
+ 
+ /* 折叠状态 */
+-.collapsed-sidebar {
+-  width: 48px;
+-  height: 100vh;
++#recruitment-assistant-sidebar .collapsed-sidebar {
++  width: 28px;
++  height: 48px;
++  padding: 0;
++  border: 0;
+   background: var(--ra-accent);
+   display: flex;
+   align-items: center;
+@@ -166,11 +172,11 @@
+   transition: background var(--ra-duration-fast) ease;
+ }
+ 
+-.collapsed-sidebar:hover {
++#recruitment-assistant-sidebar .collapsed-sidebar:hover {
+   background: var(--ra-accent-hover);
+ }
+ 
+-.collapsed-sidebar span {
++#recruitment-assistant-sidebar .collapsed-sidebar span {
+   writing-mode: vertical-rl;
+   color: white;
+   font-size: var(--ra-font-ui-small);
+@@ -180,7 +186,7 @@
+ /* ========================================
+    侧边栏头部
+    ======================================== */
+-.sidebar-header {
++#recruitment-assistant-sidebar .sidebar-header {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+@@ -189,20 +195,20 @@
+   border-bottom: 1px solid var(--ra-border);
+ }
+ 
+-.sidebar-header .header-title h1 {
++#recruitment-assistant-sidebar .sidebar-header .header-title h1 {
+   font-size: var(--ra-font-ui-large);
+   font-weight: 600;
+   margin: 0;
+   color: var(--ra-text-primary);
+ }
+ 
+-.sidebar-header .header-actions {
++#recruitment-assistant-sidebar .sidebar-header .header-actions {
+   display: flex;
+   gap: 4px;
+ }
+ 
+ /* 图标按钮 */
+-.icon-btn {
++#recruitment-assistant-sidebar .icon-btn {
+   width: var(--ra-clickable-icon-size);
+   height: var(--ra-clickable-icon-size);
+   border: none;
+@@ -218,33 +224,33 @@
+   opacity: 0.85;
+ }
+ 
+-.icon-btn:hover {
++#recruitment-assistant-sidebar .icon-btn:hover {
+   background: var(--ra-interactive-hover);
+   color: var(--ra-text-primary);
+   opacity: 1;
+ }
+ 
+-.icon-btn:active {
++#recruitment-assistant-sidebar .icon-btn:active {
+   transform: scale(0.95);
+ }
+ 
+ /* ========================================
+    JD 选择器
+    ======================================== */
+-.jd-selector {
++#recruitment-assistant-sidebar .jd-selector {
+   padding: 12px 16px;
+   background: var(--ra-bg-primary);
+   border-bottom: 1px solid var(--ra-border);
+ }
+ 
+-.jd-selector-header {
++#recruitment-assistant-sidebar .jd-selector-header {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   margin-bottom: 8px;
+ }
+ 
+-.jd-selector-header label {
++#recruitment-assistant-sidebar .jd-selector-header label {
+   font-size: var(--ra-font-ui-smaller);
+   color: var(--ra-text-muted);
+   font-weight: 500;
+@@ -252,7 +258,7 @@
+   letter-spacing: 0.05em;
+ }
+ 
+-.jd-selector-header .manage-btn {
++#recruitment-assistant-sidebar .jd-selector-header .manage-btn {
+   padding: 4px 10px;
+   border: none;
+   border-radius: var(--ra-radius-s);
+@@ -264,12 +270,12 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.jd-selector-header .manage-btn:hover {
++#recruitment-assistant-sidebar .jd-selector-header .manage-btn:hover {
+   background: var(--ra-accent);
+   color: white;
+ }
+ 
+-.jd-selector select {
++#recruitment-assistant-sidebar .jd-selector select {
+   width: 100%;
+   padding: 8px 12px;
+   border: 1px solid var(--ra-border);
+@@ -286,11 +292,11 @@
+   background-size: 16px;
+ }
+ 
+-.jd-selector select:hover {
++#recruitment-assistant-sidebar .jd-selector select:hover {
+   border-color: var(--ra-border-hover);
+ }
+ 
+-.jd-selector select:focus {
++#recruitment-assistant-sidebar .jd-selector select:focus {
+   outline: none;
+   border-color: var(--ra-border-focus);
+   box-shadow: 0 0 0 2px var(--ra-accent-light);
+@@ -299,20 +305,20 @@
+ /* ========================================
+    JD 管理器
+    ======================================== */
+-.jd-manager {
++#recruitment-assistant-sidebar .jd-manager {
+   flex: 1;
+   overflow-y: auto;
+   padding: 16px;
+ }
+ 
+-.jd-manager-header {
++#recruitment-assistant-sidebar .jd-manager-header {
+   display: flex;
+   align-items: center;
+   gap: 12px;
+   margin-bottom: 16px;
+ }
+ 
+-.jd-manager-header h3 {
++#recruitment-assistant-sidebar .jd-manager-header h3 {
+   flex: 1;
+   font-size: var(--ra-font-ui-large);
+   font-weight: 600;
+@@ -320,7 +326,7 @@
+   margin: 0;
+ }
+ 
+-.jd-manager-header .back-btn {
++#recruitment-assistant-sidebar .jd-manager-header .back-btn {
+   padding: 6px 12px;
+   border: none;
+   border-radius: var(--ra-radius-s);
+@@ -331,12 +337,12 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.jd-manager-header .back-btn:hover {
++#recruitment-assistant-sidebar .jd-manager-header .back-btn:hover {
+   background: var(--ra-bg-tertiary);
+   color: var(--ra-text-primary);
+ }
+ 
+-.jd-manager-header .add-btn {
++#recruitment-assistant-sidebar .jd-manager-header .add-btn {
+   padding: 6px 12px;
+   border: none;
+   border-radius: var(--ra-radius-s);
+@@ -348,17 +354,17 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.jd-manager-header .add-btn:hover {
++#recruitment-assistant-sidebar .jd-manager-header .add-btn:hover {
+   background: var(--ra-accent-hover);
+ }
+ 
+-.jd-list {
++#recruitment-assistant-sidebar .jd-list {
+   display: flex;
+   flex-direction: column;
+   gap: 10px;
+ }
+ 
+-.jd-card {
++#recruitment-assistant-sidebar .jd-card {
+   background: var(--ra-bg-primary);
+   border: 1px solid var(--ra-border);
+   border-radius: var(--ra-radius-m);
+@@ -366,30 +372,30 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.jd-card:hover {
++#recruitment-assistant-sidebar .jd-card:hover {
+   border-color: var(--ra-border-hover);
+   box-shadow: var(--ra-shadow-s);
+ }
+ 
+-.jd-card.active {
++#recruitment-assistant-sidebar .jd-card.active {
+   border-color: var(--ra-accent);
+   background: var(--ra-accent-light);
+ }
+ 
+-.jd-card-header {
++#recruitment-assistant-sidebar .jd-card-header {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+   margin-bottom: 8px;
+ }
+ 
+-.jd-card-header .jd-name {
++#recruitment-assistant-sidebar .jd-card-header .jd-name {
+   font-size: var(--ra-font-ui-medium);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+ }
+ 
+-.jd-card-header .active-badge {
++#recruitment-assistant-sidebar .jd-card-header .active-badge {
+   padding: 2px 8px;
+   border-radius: 4px;
+   background: var(--ra-accent);
+@@ -398,7 +404,7 @@
+   font-weight: 500;
+ }
+ 
+-.jd-card-info {
++#recruitment-assistant-sidebar .jd-card-info {
+   display: flex;
+   gap: 16px;
+   font-size: var(--ra-font-ui-smaller);
+@@ -406,12 +412,12 @@
+   margin-bottom: 12px;
+ }
+ 
+-.jd-card-actions {
++#recruitment-assistant-sidebar .jd-card-actions {
+   display: flex;
+   gap: 6px;
+ }
+ 
+-.jd-card-actions button {
++#recruitment-assistant-sidebar .jd-card-actions button {
+   padding: 5px 10px;
+   border: none;
+   border-radius: var(--ra-radius-s);
+@@ -421,53 +427,53 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.jd-card-actions .select-btn {
++#recruitment-assistant-sidebar .jd-card-actions .select-btn {
+   background: var(--ra-accent);
+   color: white;
+ }
+ 
+-.jd-card-actions .select-btn:hover {
++#recruitment-assistant-sidebar .jd-card-actions .select-btn:hover {
+   background: var(--ra-accent-hover);
+ }
+ 
+-.jd-card-actions .edit-btn {
++#recruitment-assistant-sidebar .jd-card-actions .edit-btn {
+   background: var(--ra-bg-secondary);
+   color: var(--ra-text-primary);
+ }
+ 
+-.jd-card-actions .edit-btn:hover {
++#recruitment-assistant-sidebar .jd-card-actions .edit-btn:hover {
+   background: var(--ra-bg-tertiary);
+ }
+ 
+-.jd-card-actions .delete-btn {
++#recruitment-assistant-sidebar .jd-card-actions .delete-btn {
+   background: var(--ra-error-light);
+   color: var(--ra-error);
+ }
+ 
+-.jd-card-actions .delete-btn:hover {
++#recruitment-assistant-sidebar .jd-card-actions .delete-btn:hover {
+   background: var(--ra-error);
+   color: white;
+ }
+ 
+-.delete-confirm {
++#recruitment-assistant-sidebar .delete-confirm {
+   margin-top: 12px;
+   padding: 12px;
+   background: var(--ra-error-light);
+   border-radius: var(--ra-radius-s);
+ }
+ 
+-.delete-confirm p {
++#recruitment-assistant-sidebar .delete-confirm p {
+   font-size: var(--ra-font-ui-smaller);
+   color: var(--ra-error);
+   margin: 0 0 10px 0;
+ }
+ 
+-.delete-confirm .confirm-actions {
++#recruitment-assistant-sidebar .delete-confirm .confirm-actions {
+   display: flex;
+   gap: 6px;
+ }
+ 
+-.delete-confirm .confirm-actions button {
++#recruitment-assistant-sidebar .delete-confirm .confirm-actions button {
+   padding: 5px 10px;
+   border: none;
+   border-radius: var(--ra-radius-s);
+@@ -475,35 +481,35 @@
+   cursor: pointer;
+ }
+ 
+-.empty-state {
++#recruitment-assistant-sidebar .empty-state {
+   text-align: center;
+   padding: 32px 16px;
+   color: var(--ra-text-muted);
+ }
+ 
+-.empty-state .hint {
++#recruitment-assistant-sidebar .empty-state .hint {
+   font-size: var(--ra-font-ui-smaller);
+   margin-top: 8px;
+   color: var(--ra-text-faint);
+ }
+ 
+ /* JD 编辑器 */
+-.jd-editor {
++#recruitment-assistant-sidebar .jd-editor {
+   background: var(--ra-bg-primary);
+   border-radius: var(--ra-radius-m);
+   padding: 16px;
+   border: 1px solid var(--ra-border);
+ }
+ 
+-.jd-editor .form-group {
++#recruitment-assistant-sidebar .jd-editor .form-group {
+   margin-bottom: 14px;
+ }
+ 
+-.jd-editor .form-group:last-child {
++#recruitment-assistant-sidebar .jd-editor .form-group:last-child {
+   margin-bottom: 0;
+ }
+ 
+-.jd-editor .form-group label {
++#recruitment-assistant-sidebar .jd-editor .form-group label {
+   display: block;
+   font-size: var(--ra-font-ui-smaller);
+   font-weight: 500;
+@@ -511,9 +517,9 @@
+   margin-bottom: 6px;
+ }
+ 
+-.jd-editor .form-group input,
+-.jd-editor .form-group select,
+-.jd-editor .form-group textarea {
++#recruitment-assistant-sidebar .jd-editor .form-group input,
++#recruitment-assistant-sidebar .jd-editor .form-group select,
++#recruitment-assistant-sidebar .jd-editor .form-group textarea {
+   width: 100%;
+   padding: 8px 12px;
+   border: 1px solid var(--ra-border);
+@@ -525,35 +531,35 @@
+   font-family: inherit;
+ }
+ 
+-.jd-editor .form-group input:focus,
+-.jd-editor .form-group select:focus,
+-.jd-editor .form-group textarea:focus {
++#recruitment-assistant-sidebar .jd-editor .form-group input:focus,
++#recruitment-assistant-sidebar .jd-editor .form-group select:focus,
++#recruitment-assistant-sidebar .jd-editor .form-group textarea:focus {
+   outline: none;
+   border-color: var(--ra-border-focus);
+   box-shadow: 0 0 0 2px var(--ra-accent-light);
+ }
+ 
+-.jd-editor .form-group textarea {
++#recruitment-assistant-sidebar .jd-editor .form-group textarea {
+   resize: vertical;
+   min-height: 80px;
+ }
+ 
+-.jd-editor .form-row {
++#recruitment-assistant-sidebar .jd-editor .form-row {
+   display: flex;
+   gap: 12px;
+ }
+ 
+-.jd-editor .form-row .form-group {
++#recruitment-assistant-sidebar .jd-editor .form-row .form-group {
+   flex: 1;
+ }
+ 
+-.editor-actions {
++#recruitment-assistant-sidebar .editor-actions {
+   display: flex;
+   gap: 8px;
+   margin-top: 16px;
+ }
+ 
+-.editor-actions button {
++#recruitment-assistant-sidebar .editor-actions button {
+   flex: 1;
+   padding: 10px;
+   border: none;
+@@ -564,34 +570,34 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.editor-actions .save-btn {
++#recruitment-assistant-sidebar .editor-actions .save-btn {
+   background: var(--ra-accent);
+   color: white;
+ }
+ 
+-.editor-actions .save-btn:hover {
++#recruitment-assistant-sidebar .editor-actions .save-btn:hover {
+   background: var(--ra-accent-hover);
+ }
+ 
+-.editor-actions .cancel-btn {
++#recruitment-assistant-sidebar .editor-actions .cancel-btn {
+   background: var(--ra-bg-secondary);
+   color: var(--ra-text-primary);
+ }
+ 
+-.editor-actions .cancel-btn:hover {
++#recruitment-assistant-sidebar .editor-actions .cancel-btn:hover {
+   background: var(--ra-bg-tertiary);
+ }
+ 
+ /* ========================================
+    候选人列表
+    ======================================== */
+-.candidate-list {
++#recruitment-assistant-sidebar .candidate-list {
+   flex: 1;
+   overflow-y: auto;
+   padding: 12px 16px;
+ }
+ 
+-.list-header {
++#recruitment-assistant-sidebar .list-header {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+@@ -603,13 +609,13 @@
+   letter-spacing: 0.05em;
+ }
+ 
+-.list-content {
++#recruitment-assistant-sidebar .list-content {
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+ }
+ 
+-.candidate-card {
++#recruitment-assistant-sidebar .candidate-card {
+   background: var(--ra-bg-primary);
+   border: 1px solid var(--ra-border);
+   border-radius: var(--ra-radius-m);
+@@ -618,30 +624,30 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.candidate-card:hover {
++#recruitment-assistant-sidebar .candidate-card:hover {
+   border-color: var(--ra-border-hover);
+   box-shadow: var(--ra-shadow-s);
+ }
+ 
+-.candidate-card.selected {
++#recruitment-assistant-sidebar .candidate-card.selected {
+   border-color: var(--ra-accent);
+   background: var(--ra-accent-light);
+ }
+ 
+-.candidate-card .card-header {
++#recruitment-assistant-sidebar .candidate-card .card-header {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   margin-bottom: 8px;
+ }
+ 
+-.candidate-card .name {
++#recruitment-assistant-sidebar .candidate-card .name {
+   font-size: var(--ra-font-ui-medium);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+ }
+ 
+-.candidate-card .card-info {
++#recruitment-assistant-sidebar .candidate-card .card-info {
+   display: flex;
+   gap: 12px;
+   font-size: var(--ra-font-ui-smaller);
+@@ -649,16 +655,16 @@
+   margin-bottom: 6px;
+ }
+ 
+-.candidate-card .card-intention {
++#recruitment-assistant-sidebar .candidate-card .card-intention {
+   font-size: var(--ra-font-ui-smaller);
+   color: var(--ra-text-secondary);
+ }
+ 
+-.candidate-card .card-status {
++#recruitment-assistant-sidebar .candidate-card .card-status {
+   margin-top: 8px;
+ }
+ 
+-.candidate-card .status {
++#recruitment-assistant-sidebar .candidate-card .status {
+   display: inline-block;
+   padding: 3px 8px;
+   border-radius: 4px;
+@@ -666,34 +672,34 @@
+   font-weight: 500;
+ }
+ 
+-.candidate-card .status.pending {
++#recruitment-assistant-sidebar .candidate-card .status.pending {
+   background: var(--ra-bg-secondary);
+   color: var(--ra-text-muted);
+ }
+ 
+-.candidate-card .status.analyzing,
+-.candidate-card .status.sending {
++#recruitment-assistant-sidebar .candidate-card .status.analyzing,
++#recruitment-assistant-sidebar .candidate-card .status.sending {
+   background: hsla(220, 90%, 56%, 0.1);
+   color: hsl(220, 90%, 56%);
+ }
+ 
+-.candidate-card .status.ready {
++#recruitment-assistant-sidebar .candidate-card .status.ready {
+   background: var(--ra-success-light);
+   color: var(--ra-success);
+ }
+ 
+-.candidate-card .status.sent {
++#recruitment-assistant-sidebar .candidate-card .status.sent {
+   background: var(--ra-success-light);
+   color: var(--ra-success);
+ }
+ 
+-.candidate-card .status.error {
++#recruitment-assistant-sidebar .candidate-card .status.error {
+   background: var(--ra-error-light);
+   color: var(--ra-error);
+ }
+ 
+ /* 匹配分数样式 */
+-.match-score {
++#recruitment-assistant-sidebar .match-score {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+@@ -704,23 +710,23 @@
+   font-size: var(--ra-font-ui-small);
+ }
+ 
+-.match-score.high {
++#recruitment-assistant-sidebar .match-score.high {
+   background: var(--ra-success-light);
+   color: var(--ra-success);
+ }
+ 
+-.match-score.medium {
++#recruitment-assistant-sidebar .match-score.medium {
+   background: var(--ra-warning-light);
+   color: var(--ra-warning);
+ }
+ 
+-.match-score.low {
++#recruitment-assistant-sidebar .match-score.low {
+   background: var(--ra-error-light);
+   color: var(--ra-error);
+ }
+ 
+ /* 标签样式 */
+-.tag {
++#recruitment-assistant-sidebar .tag {
+   display: inline-block;
+   padding: 3px 8px;
+   border-radius: 4px;
+@@ -728,17 +734,17 @@
+   font-weight: 500;
+ }
+ 
+-.tag.positive {
++#recruitment-assistant-sidebar .tag.positive {
+   background: var(--ra-success-light);
+   color: var(--ra-success);
+ }
+ 
+-.tag.negative {
++#recruitment-assistant-sidebar .tag.negative {
+   background: var(--ra-error-light);
+   color: var(--ra-error);
+ }
+ 
+-.tag.neutral {
++#recruitment-assistant-sidebar .tag.neutral {
+   background: var(--ra-bg-secondary);
+   color: var(--ra-text-muted);
+ }
+@@ -746,20 +752,20 @@
+ /* ========================================
+    设置面板
+    ======================================== */
+-.settings-panel {
++#recruitment-assistant-sidebar .settings-panel {
+   flex: 1;
+   overflow-y: auto;
+   padding: 16px;
+ }
+ 
+-.settings-panel h3 {
++#recruitment-assistant-sidebar .settings-panel h3 {
+   font-size: var(--ra-font-ui-large);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+   margin: 0 0 16px 0;
+ }
+ 
+-.settings-section {
++#recruitment-assistant-sidebar .settings-section {
+   background: var(--ra-bg-primary);
+   border-radius: var(--ra-radius-m);
+   padding: 16px;
+@@ -767,7 +773,7 @@
+   border: 1px solid var(--ra-border);
+ }
+ 
+-.settings-section h4 {
++#recruitment-assistant-sidebar .settings-section h4 {
+   font-size: var(--ra-font-ui-small);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+@@ -776,25 +782,25 @@
+   border-bottom: 1px solid var(--ra-border);
+ }
+ 
+-.settings-section .form-group {
++#recruitment-assistant-sidebar .settings-section .form-group {
+   margin-bottom: 12px;
+ }
+ 
+-.settings-section .form-group:last-child {
++#recruitment-assistant-sidebar .settings-section .form-group:last-child {
+   margin-bottom: 0;
+ }
+ 
+-.settings-section label {
++#recruitment-assistant-sidebar .settings-section label {
+   display: block;
+   font-size: var(--ra-font-ui-smaller);
+   color: var(--ra-text-muted);
+   margin-bottom: 6px;
+ }
+ 
+-.settings-section input[type="text"],
+-.settings-section input[type="password"],
+-.settings-section input[type="number"],
+-.settings-section select {
++#recruitment-assistant-sidebar .settings-section input[type="text"],
++#recruitment-assistant-sidebar .settings-section input[type="password"],
++#recruitment-assistant-sidebar .settings-section input[type="number"],
++#recruitment-assistant-sidebar .settings-section select {
+   width: 100%;
+   padding: 8px 12px;
+   border: 1px solid var(--ra-border);
+@@ -806,21 +812,21 @@
+   font-family: inherit;
+ }
+ 
+-.settings-section input:focus,
+-.settings-section select:focus {
++#recruitment-assistant-sidebar .settings-section input:focus,
++#recruitment-assistant-sidebar .settings-section select:focus {
+   outline: none;
+   border-color: var(--ra-border-focus);
+   box-shadow: 0 0 0 2px var(--ra-accent-light);
+ }
+ 
+-.settings-section input[type="checkbox"] {
++#recruitment-assistant-sidebar .settings-section input[type="checkbox"] {
+   margin-right: 8px;
+ }
+ 
+ /* ========================================
+    按钮样式
+    ======================================== */
+-.ra-btn {
++#recruitment-assistant-sidebar .ra-btn {
+   padding: 8px 16px;
+   border-radius: var(--ra-radius-s);
+   font-size: var(--ra-font-ui-small);
+@@ -831,33 +837,33 @@
+   font-family: inherit;
+ }
+ 
+-.ra-btn-primary {
++#recruitment-assistant-sidebar .ra-btn-primary {
+   background: var(--ra-accent);
+   color: white;
+ }
+ 
+-.ra-btn-primary:hover {
++#recruitment-assistant-sidebar .ra-btn-primary:hover {
+   background: var(--ra-accent-hover);
+ }
+ 
+-.ra-btn-primary:disabled {
++#recruitment-assistant-sidebar .ra-btn-primary:disabled {
+   opacity: 0.5;
+   cursor: not-allowed;
+ }
+ 
+-.ra-btn-secondary {
++#recruitment-assistant-sidebar .ra-btn-secondary {
+   background: var(--ra-bg-secondary);
+   color: var(--ra-text-primary);
+ }
+ 
+-.ra-btn-secondary:hover {
++#recruitment-assistant-sidebar .ra-btn-secondary:hover {
+   background: var(--ra-bg-tertiary);
+ }
+ 
+ /* ========================================
+    加载动画
+    ======================================== */
+-.ra-loading {
++#recruitment-assistant-sidebar .ra-loading {
+   display: inline-block;
+   width: 16px;
+   height: 16px;
+@@ -876,20 +882,20 @@
+ /* ========================================
+    候选人详情
+    ======================================== */
+-.candidate-detail {
++#recruitment-assistant-sidebar .candidate-detail {
+   flex: 1;
+   overflow-y: auto;
+   padding: 16px;
+ }
+ 
+-.candidate-detail-header {
++#recruitment-assistant-sidebar .candidate-detail-header {
+   display: flex;
+   align-items: center;
+   gap: 12px;
+   margin-bottom: 16px;
+ }
+ 
+-.candidate-detail-header .back-btn {
++#recruitment-assistant-sidebar .candidate-detail-header .back-btn {
+   padding: 8px 12px;
+   border: none;
+   border-radius: var(--ra-radius-s);
+@@ -900,11 +906,11 @@
+   transition: var(--ra-transition);
+ }
+ 
+-.candidate-detail-header .back-btn:hover {
++#recruitment-assistant-sidebar .candidate-detail-header .back-btn:hover {
+   background: var(--ra-bg-tertiary);
+ }
+ 
+-.candidate-detail-header h3 {
++#recruitment-assistant-sidebar .candidate-detail-header h3 {
+   flex: 1;
+   font-size: var(--ra-font-ui-large);
+   font-weight: 600;
+@@ -912,7 +918,7 @@
+   margin: 0;
+ }
+ 
+-.candidate-detail-section {
++#recruitment-assistant-sidebar .candidate-detail-section {
+   background: var(--ra-bg-primary);
+   border-radius: var(--ra-radius-m);
+   padding: 16px;
+@@ -920,14 +926,14 @@
+   border: 1px solid var(--ra-border);
+ }
+ 
+-.candidate-detail-section h4 {
++#recruitment-assistant-sidebar .candidate-detail-section h4 {
+   font-size: var(--ra-font-ui-small);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+   margin: 0 0 12px 0;
+ }
+ 
+-.candidate-detail-section p {
++#recruitment-assistant-sidebar .candidate-detail-section p {
+   font-size: var(--ra-font-ui-small);
+   color: var(--ra-text-secondary);
+   margin: 0;
+@@ -935,11 +941,11 @@
+ }
+ 
+ /* 详情页增强 */
+-.detail-header {
++#recruitment-assistant-sidebar .detail-header {
+   margin-bottom: 16px;
+ }
+ 
+-.detail-section {
++#recruitment-assistant-sidebar .detail-section {
+   background: var(--ra-bg-primary);
+   border-radius: var(--ra-radius-m);
+   padding: 16px;
+@@ -947,14 +953,14 @@
+   border: 1px solid var(--ra-border);
+ }
+ 
+-.detail-section h3 {
++#recruitment-assistant-sidebar .detail-section h3 {
+   font-size: var(--ra-font-ui-large);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+   margin: 0 0 12px 0;
+ }
+ 
+-.detail-section .basic-info {
++#recruitment-assistant-sidebar .detail-section .basic-info {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+@@ -963,30 +969,30 @@
+   margin-bottom: 8px;
+ }
+ 
+-.detail-section .school-info {
++#recruitment-assistant-sidebar .detail-section .school-info {
+   font-size: var(--ra-font-ui-small);
+   color: var(--ra-text-secondary);
+ }
+ 
+-.section-header {
++#recruitment-assistant-sidebar .section-header {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   margin-bottom: 12px;
+ }
+ 
+-.section-header h4 {
++#recruitment-assistant-sidebar .section-header h4 {
+   font-size: var(--ra-font-ui-medium);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+   margin: 0;
+ }
+ 
+-.match-result {
++#recruitment-assistant-sidebar .match-result {
+   text-align: center;
+ }
+ 
+-.overall-score {
++#recruitment-assistant-sidebar .overall-score {
+   display: inline-flex;
+   flex-direction: column;
+   align-items: center;
+@@ -995,41 +1001,41 @@
+   margin-bottom: 16px;
+ }
+ 
+-.overall-score .score {
++#recruitment-assistant-sidebar .overall-score .score {
+   font-size: 36px;
+   font-weight: 700;
+ }
+ 
+-.overall-score .label {
++#recruitment-assistant-sidebar .overall-score .label {
+   font-size: var(--ra-font-ui-smaller);
+   color: var(--ra-text-muted);
+ }
+ 
+-.overall-score.high {
++#recruitment-assistant-sidebar .overall-score.high {
+   background: var(--ra-success-light);
+ }
+ 
+-.overall-score.high .score {
++#recruitment-assistant-sidebar .overall-score.high .score {
+   color: var(--ra-success);
+ }
+ 
+-.overall-score.medium {
++#recruitment-assistant-sidebar .overall-score.medium {
+   background: var(--ra-warning-light);
+ }
+ 
+-.overall-score.medium .score {
++#recruitment-assistant-sidebar .overall-score.medium .score {
+   color: var(--ra-warning);
+ }
+ 
+-.overall-score.low {
++#recruitment-assistant-sidebar .overall-score.low {
+   background: var(--ra-error-light);
+ }
+ 
+-.overall-score.low .score {
++#recruitment-assistant-sidebar .overall-score.low .score {
+   color: var(--ra-error);
+ }
+ 
+-.match-result .tags {
++#recruitment-assistant-sidebar .match-result .tags {
+   display: flex;
+   flex-wrap: wrap;
+   justify-content: center;
+@@ -1037,65 +1043,65 @@
+   margin-bottom: 16px;
+ }
+ 
+-.recommend-reason,
+-.concerns,
+-.skill-match {
++#recruitment-assistant-sidebar .recommend-reason,
++#recruitment-assistant-sidebar .concerns,
++#recruitment-assistant-sidebar .skill-match {
+   text-align: left;
+   margin-bottom: 12px;
+ }
+ 
+-.recommend-reason h5,
+-.concerns h5,
+-.skill-match h5 {
++#recruitment-assistant-sidebar .recommend-reason h5,
++#recruitment-assistant-sidebar .concerns h5,
++#recruitment-assistant-sidebar .skill-match h5 {
+   font-size: var(--ra-font-ui-smaller);
+   font-weight: 600;
+   color: var(--ra-text-primary);
+   margin: 0 0 8px 0;
+ }
+ 
+-.recommend-reason p {
++#recruitment-assistant-sidebar .recommend-reason p {
+   font-size: var(--ra-font-ui-small);
+   color: var(--ra-text-secondary);
+   line-height: 1.6;
+   margin: 0;
+ }
+ 
+-.concerns ul {
++#recruitment-assistant-sidebar .concerns ul {
+   margin: 0;
+   padding-left: 20px;
+ }
+ 
+-.concerns li {
++#recruitment-assistant-sidebar .concerns li {
+   font-size: var(--ra-font-ui-small);
+   color: var(--ra-error);
+   margin-bottom: 4px;
+ }
+ 
+-.skill-match .matched,
+-.skill-match .missing {
++#recruitment-assistant-sidebar .skill-match .matched,
++#recruitment-assistant-sidebar .skill-match .missing {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 6px;
+   margin-bottom: 8px;
+ }
+ 
+-.skill-match .missing span:first-child {
++#recruitment-assistant-sidebar .skill-match .missing span:first-child {
+   font-size: var(--ra-font-ui-smaller);
+   color: var(--ra-text-muted);
+   margin-right: 4px;
+ }
+ 
+-.no-result {
++#recruitment-assistant-sidebar .no-result {
+   padding: 24px;
+   text-align: center;
+   color: var(--ra-text-muted);
+ }
+ 
+-.detail-actions {
++#recruitment-assistant-sidebar .detail-actions {
+   padding: 16px;
+ }
+ 
+-.detail-actions .ra-btn {
++#recruitment-assistant-sidebar .detail-actions .ra-btn {
+   width: 100%;
+ }
+ 
+@@ -1132,7 +1138,7 @@
+ /* ========================================
+    Toggle 开关样式 (借鉴 Web Clipper)
+    ======================================== */
+-.toggle-container {
++#recruitment-assistant-sidebar .toggle-container {
+   cursor: pointer;
+   background: var(--ra-border);
+   border-radius: 18px;
+@@ -1145,11 +1151,11 @@
+   box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.07);
+ }
+ 
+-.toggle-container input {
++#recruitment-assistant-sidebar .toggle-container input {
+   display: none;
+ }
+ 
+-.toggle-container::after {
++#recruitment-assistant-sidebar .toggle-container::after {
+   content: "";
+   position: absolute;
+   background: white;
+@@ -1161,18 +1167,18 @@
+   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+ }
+ 
+-.toggle-container.is-enabled {
++#recruitment-assistant-sidebar .toggle-container.is-enabled {
+   background: var(--ra-accent);
+ }
+ 
+-.toggle-container.is-enabled::after {
++#recruitment-assistant-sidebar .toggle-container.is-enabled::after {
+   transform: translateX(18px);
+ }
+ 
+ /* ========================================
+    Checkbox 样式 (借鉴 Web Clipper)
+    ======================================== */
+-input[type="checkbox"] {
++#recruitment-assistant-sidebar input[type="checkbox"] {
+   -webkit-appearance: none;
+   appearance: none;
+   border-radius: var(--ra-radius-s);
+@@ -1185,16 +1191,16 @@ input[type="checkbox"] {
+   background: var(--ra-bg-primary);
+ }
+ 
+-input[type="checkbox"]:hover {
++#recruitment-assistant-sidebar input[type="checkbox"]:hover {
+   border-color: var(--ra-border-hover);
+ }
+ 
+-input[type="checkbox"]:checked {
++#recruitment-assistant-sidebar input[type="checkbox"]:checked {
+   background: var(--ra-accent);
+   border-color: var(--ra-accent);
+ }
+ 
+-input[type="checkbox"]:checked::after {
++#recruitment-assistant-sidebar input[type="checkbox"]:checked::after {
+   content: "";
+   position: absolute;
+   top: 2px;
+@@ -1209,7 +1215,7 @@ input[type="checkbox"]:checked::after {
+ /* ========================================
+    动画
+    ======================================== */
+-@keyframes fadeIn {
++@keyframes ra-fadeIn {
+   from {
+     opacity: 0;
+     transform: translateY(8px);
+@@ -1220,9 +1226,9 @@ input[type="checkbox"]:checked::after {
+   }
+ }
+ 
+-.candidate-card,
+-.jd-card {
+-  animation: fadeIn 0.2s ease;
++#recruitment-assistant-sidebar .candidate-card,
++#recruitment-assistant-sidebar .jd-card {
++  animation: ra-fadeIn 0.2s ease;
+ }
+ 
+ /* ========================================
+@@ -1233,3 +1239,53 @@ input[type="checkbox"]:checked::after {
+     width: 100%;
+   }
+ }
++
++#recruitment-assistant-sidebar .sidebar-container:not([hidden]) { display:flex; flex-direction:column; height:100%; min-height:0; overflow:auto; }
++#recruitment-assistant-sidebar .sidebar-container[hidden] { display:none; }
++#recruitment-assistant-sidebar .sidebar-container > * { flex-shrink:0; }
++#recruitment-assistant-sidebar .candidate-list, #recruitment-assistant-sidebar .candidate-detail { min-height:0; overflow-y:auto; overflow-wrap:anywhere; flex:1 1 0; }
++#recruitment-assistant-sidebar { --ra-teal:#076b5d; --ra-check:#97510f; --ra-rule:#e0e6ed; }
++@media (prefers-color-scheme: dark) {
++  #recruitment-assistant-sidebar { --ra-teal:#76dec7; --ra-check:#ffc078; --ra-rule:#42494f; }
++}
++#recruitment-assistant-sidebar .collapsed-sidebar { background:#076b5d; border-radius:8px 0 0 8px; }
++#recruitment-assistant-sidebar :focus-visible { outline:2px solid var(--ra-teal); outline-offset:-2px; }
++#recruitment-assistant-sidebar .collapsed-sidebar:focus-visible { outline-color:white; }
++#recruitment-assistant-sidebar .ra-row {
++  width:100%; display:grid; grid-template-columns:minmax(0,1fr);
++  padding:11px 0; gap:4px; border:0; border-top:1px solid var(--ra-rule);
++  background:transparent; color:inherit; font:inherit; font-size:13px;
++  line-height:20px; text-align:left; cursor:pointer;
++}
++#recruitment-assistant-sidebar .ra-row:hover { background:var(--ra-bg-secondary); }
++#recruitment-assistant-sidebar .ra-person, #recruitment-assistant-sidebar .ra-line { display:flex; align-items:center; gap:8px; }
++#recruitment-assistant-sidebar .ra-row span span, #recruitment-assistant-sidebar .ra-person strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
++#recruitment-assistant-sidebar .ra-person strong { max-width:42%; font-size:15px; }
++#recruitment-assistant-sidebar .ra-person span { color:var(--ra-text-secondary); font-size:12px; }
++#recruitment-assistant-sidebar .ra-person b { margin-left:auto; flex:none; color:var(--ra-teal); }
++#recruitment-assistant-sidebar .ra-line b { flex:0 0 44px; color:var(--ra-teal); font-size:12px; }
++#recruitment-assistant-sidebar .ra-line:last-child b { color:var(--ra-check); }
++
++#recruitment-assistant-sidebar .ra-browser:not([hidden]) { display:flex; flex-direction:column; min-height:0; flex:1 1 0; }
++#recruitment-assistant-sidebar .ra-browser[hidden] { display:none; }
++#recruitment-assistant-sidebar .ra-tools, #recruitment-assistant-sidebar .ra-actions, #recruitment-assistant-sidebar .detail-header { display:flex; align-items:center; gap:6px; justify-content:space-between; }
++#recruitment-assistant-sidebar .ra-tools { padding:8px 10px; flex-wrap:wrap; }
++#recruitment-assistant-sidebar .ra-tools small { margin-left:auto; font-size:12px; }
++#recruitment-assistant-sidebar .ra-tools button, #recruitment-assistant-sidebar .ra-foot button, #recruitment-assistant-sidebar .ra-failure button, #recruitment-assistant-sidebar .back-btn { background:var(--ra-bg-secondary); color:inherit; border:0; border-radius:6px; padding:7px; cursor:pointer; font:inherit; font-size:13px; }
++#recruitment-assistant-sidebar .ra-tools button[aria-pressed=true], #recruitment-assistant-sidebar .back-btn, #recruitment-assistant-sidebar .candidate-detail h4, #recruitment-assistant-sidebar .candidate-detail summary { color:var(--ra-teal); font-weight:600; }
++#recruitment-assistant-sidebar .ra-foot .ra-primary { background:#076b5d; color:white; font-weight:600; flex:1; }
++#recruitment-assistant-sidebar button:disabled { opacity:.6; cursor:default; }
++#recruitment-assistant-sidebar .ra-browser .candidate-list { padding:0 12px; }
++#recruitment-assistant-sidebar .ra-entry { position:relative; border-top:1px solid var(--ra-rule); }
++#recruitment-assistant-sidebar .ra-entry .ra-row { border:0; }
++#recruitment-assistant-sidebar .ra-entry input, #recruitment-assistant-sidebar .ra-finished { position:absolute; top:13px; left:0; width:16px; height:16px; margin:0; accent-color:#076b5d; color:var(--ra-teal); }
++#recruitment-assistant-sidebar .ra-entry input + button .ra-person, #recruitment-assistant-sidebar .ra-finished + button .ra-person { padding-left:23px; }
++#recruitment-assistant-sidebar .ra-foot { padding:10px 12px; border-top:1px solid var(--ra-rule); font-size:13px; line-height:1.7; flex:none; }
++#recruitment-assistant-sidebar .ra-foot small { display:block; font-size:12px; color:var(--ra-teal); }
++#recruitment-assistant-sidebar .ra-foot .ra-actions { margin-top:6px; }
++#recruitment-assistant-sidebar .ra-failure, #recruitment-assistant-sidebar .candidate-detail .ra-question { color:var(--ra-check); }
++#recruitment-assistant-sidebar .ra-failure { padding-bottom:8px; font-size:13px; }
++#recruitment-assistant-sidebar .ra-quote { margin:10px 0; padding:10px; border-radius:8px; background:var(--ra-accent-light); }
++#recruitment-assistant-sidebar .candidate-detail h4, #recruitment-assistant-sidebar .candidate-detail summary { margin:12px 0 5px; font-size:14px; }
++#recruitment-assistant-sidebar .candidate-detail summary { cursor:pointer; }
++#recruitment-assistant-sidebar .candidate-detail p { line-height:1.65; margin:4px 0; }
+diff --git a/src/options/index.html b/src/options/index.html
+index 58b13613..28a3f665 100644
+--- a/src/options/index.html
++++ b/src/options/index.html
+@@ -1,9 +1,9 @@
+-<!DOCTYPE html>
+-<html lang="zh-CN">
+-<head>
+-  <meta charset="UTF-8">
+-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+-  <title>招聘助手 - 设置</title>
++<!DOCTYPE html>
++<html lang="zh-CN">
++<head>
++  <meta charset="UTF-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1.0">
++  <title>招聘助手 - 设置</title>
+   <style>
+     * {
+       margin: 0;
+@@ -102,111 +102,109 @@
+     .toast.show {
+       opacity: 1;
+     }
+-  </style>
+-  <script type="module" crossorigin src="/assets/index.html-C3uQtRzc.js"></script>
+-  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
+-  <link rel="modulepreload" crossorigin href="/assets/settings-DY0NU31V.js">
+-</head>
+-<body>
+-  <h1>招聘助手设置</h1>
+-
+-  <!-- AI 配置 -->
+-  <div class="section">
+-    <h2>AI 配置</h2>
+-    <div class="form-row">
+-      <div class="form-group">
+-        <label>AI 提供商</label>
+-        <select id="aiProvider">
+-          <option value="deepseek">DeepSeek</option>
+-          <option value="qwen">通义千问</option>
+-          <option value="openai">OpenAI</option>
+-          <option value="zhipu">智谱AI</option>
+-          <option value="moonshot">Moonshot</option>
+-          <option value="custom">自定义</option>
+-        </select>
+-      </div>
+-      <div class="form-group">
+-        <label>模型</label>
+-        <input type="text" id="aiModel" placeholder="模型名称">
+-      </div>
+-    </div>
+-    <div class="form-group">
+-      <label>API Key</label>
+-      <input type="password" id="apiKey" placeholder="请输入 API Key">
+-    </div>
+-    <div class="form-group" id="customUrlGroup" style="display: none;">
+-      <label>自定义 API 地址</label>
+-      <input type="text" id="customBaseUrl" placeholder="https://api.example.com/v1">
+-    </div>
+-  </div>
+-
+-  <!-- 匹配配置 -->
+-  <div class="section">
+-    <h2>匹配配置</h2>
+-    <div class="form-row">
+-      <div class="form-group">
+-        <label>默认匹配阈值</label>
+-        <input type="number" id="defaultThreshold" min="0" max="100" value="70">
+-      </div>
+-      <div class="form-group">
+-        <label>评分模式</label>
+-        <select id="scoringMode">
+-          <option value="simple">简单模式</option>
+-          <option value="advanced">高级模式</option>
+-        </select>
+-      </div>
+-      <div class="form-group">
+-        <label>严格程度</label>
+-        <select id="strictness">
+-          <option value="loose">宽松</option>
+-          <option value="medium">中等</option>
+-          <option value="strict">严格</option>
+-        </select>
+-      </div>
+-    </div>
+-  </div>
+-
+-  <!-- 发送配置 -->
+-  <div class="section">
+-    <h2>发送配置</h2>
+-    <div class="form-row">
+-      <div class="form-group">
+-        <label>每日发送上限</label>
+-        <input type="number" id="dailyLimit" min="1" max="200" value="50">
+-      </div>
+-      <div class="form-group">
+-        <label>最小间隔（秒）</label>
+-        <input type="number" id="minInterval" min="10" max="300" value="30">
+-      </div>
+-      <div class="form-group">
+-        <label>最大间隔（秒）</label>
+-        <input type="number" id="maxInterval" min="30" max="600" value="120">
+-      </div>
+-    </div>
+-  </div>
+-
+-  <!-- 显示配置 -->
+-  <div class="section">
+-    <h2>显示配置</h2>
+-    <div class="form-row">
+-      <div class="form-group">
+-        <label>
+-          <input type="checkbox" id="showTags" checked> 显示标签
+-        </label>
+-      </div>
+-      <div class="form-group">
+-        <label>
+-          <input type="checkbox" id="showReason" checked> 显示推荐理由
+-        </label>
+-      </div>
+-    </div>
+-  </div>
+-
+-  <div class="actions">
+-    <button class="btn-primary" id="saveBtn">保存设置</button>
+-  </div>
+-
+-  <div class="toast" id="toast">设置已保存</div>
+-
+-</body>
+-</html>
++  </style>
++</head>
++<body>
++  <h1>招聘助手设置</h1>
++
++  <!-- AI 配置 -->
++  <div class="section">
++    <h2>AI 配置</h2>
++    <div class="form-row">
++      <div class="form-group">
++        <label>AI 提供商</label>
++        <select id="aiProvider">
++          <option value="deepseek">DeepSeek</option>
++          <option value="qwen">通义千问</option>
++          <option value="openai">OpenAI</option>
++          <option value="zhipu">智谱AI</option>
++          <option value="moonshot">Moonshot</option>
++          <option value="custom">自定义</option>
++        </select>
++      </div>
++      <div class="form-group">
++        <label>模型</label>
++        <input type="text" id="aiModel" placeholder="模型名称">
++      </div>
++    </div>
++    <div class="form-group">
++      <label>API Key</label>
++      <input type="password" id="apiKey" placeholder="请输入 API Key">
++    </div>
++    <div class="form-group" id="customUrlGroup" style="display: none;">
++      <label>自定义 API 地址</label>
++      <input type="text" id="customBaseUrl" placeholder="https://api.example.com/v1">
++    </div>
++  </div>
++
++  <!-- 匹配配置 -->
++  <div class="section">
++    <h2>匹配配置</h2>
++    <div class="form-row">
++      <div class="form-group">
++        <label>默认匹配阈值</label>
++        <input type="number" id="defaultThreshold" min="0" max="100" value="70">
++      </div>
++      <div class="form-group">
++        <label>评分模式</label>
++        <select id="scoringMode">
++          <option value="simple">简单模式</option>
++          <option value="advanced">高级模式</option>
++        </select>
++      </div>
++      <div class="form-group">
++        <label>严格程度</label>
++        <select id="strictness">
++          <option value="loose">宽松</option>
++          <option value="medium">中等</option>
++          <option value="strict">严格</option>
++        </select>
++      </div>
++    </div>
++  </div>
++
++  <!-- 发送配置 -->
++  <div class="section">
++    <h2>发送配置</h2>
++    <div class="form-row">
++      <div class="form-group">
++        <label>每日发送上限</label>
++        <input type="number" id="dailyLimit" min="1" max="200" value="50">
++      </div>
++      <div class="form-group">
++        <label>最小间隔（秒）</label>
++        <input type="number" id="minInterval" min="10" max="300" value="30">
++      </div>
++      <div class="form-group">
++        <label>最大间隔（秒）</label>
++        <input type="number" id="maxInterval" min="30" max="600" value="120">
++      </div>
++    </div>
++  </div>
++
++  <!-- 显示配置 -->
++  <div class="section">
++    <h2>显示配置</h2>
++    <div class="form-row">
++      <div class="form-group">
++        <label>
++          <input type="checkbox" id="showTags" checked> 显示标签
++        </label>
++      </div>
++      <div class="form-group">
++        <label>
++          <input type="checkbox" id="showReason" checked> 显示推荐理由
++        </label>
++      </div>
++    </div>
++  </div>
++
++  <div class="actions">
++    <button class="btn-primary" id="saveBtn">保存设置</button>
++  </div>
++
++  <div class="toast" id="toast">设置已保存</div>
++
++  <script src="./index.ts" type="module"></script>
++</body>
++</html>
+diff --git a/src/popup/index.html b/src/popup/index.html
+index 2ad7d521..bb31f32b 100644
+--- a/src/popup/index.html
++++ b/src/popup/index.html
+@@ -1,9 +1,9 @@
+-<!DOCTYPE html>
+-<html lang="zh-CN">
+-<head>
+-  <meta charset="UTF-8">
+-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+-  <title>招聘助手</title>
++<!DOCTYPE html>
++<html lang="zh-CN">
++<head>
++  <meta charset="UTF-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1.0">
++  <title>招聘助手</title>
+   <style>
+     * {
+       margin: 0;
+@@ -46,16 +46,15 @@
+       background: #f3f4f6;
+       color: #374151;
+     }
+-  </style>
+-  <script type="module" crossorigin src="/assets/index.html-Ct6IAH4s.js"></script>
+-  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
+-</head>
+-<body>
+-  <h1>招聘助手</h1>
+-  <div class="status" id="status">正在检测当前页面...</div>
+-  <div class="actions">
+-    <button class="btn-secondary" id="optionsBtn">设置</button>
+-    <button class="btn-primary" id="openBtn">展开 / 收起侧边栏</button>
+-  </div>
+-</body>
+-</html>
++  </style>
++</head>
++<body>
++  <h1>招聘助手</h1>
++  <div class="status" id="status">正在检测当前页面...</div>
++  <div class="actions">
++    <button class="btn-secondary" id="optionsBtn">设置</button>
++    <button class="btn-primary" id="openBtn">展开 / 收起侧边栏</button>
++  </div>
++  <script src="./index.ts" type="module"></script>
++</body>
++</html>
+diff --git a/src/services/ai-provider/index.ts b/src/services/ai-provider/index.ts
+index c24a379f..d3d6853e 100644
+--- a/src/services/ai-provider/index.ts
++++ b/src/services/ai-provider/index.ts
+@@ -54,7 +54,7 @@ export class OpenAICompatibleProvider implements AIProvider {
+   }
+ 
+   isConfigured(): boolean {
+-    return !!this.config.apiKey;
++    return !!this.config.apiKey?.trim();
+   }
+ 
+   async chat(messages: ChatMessage[]): Promise<string> {
+diff --git a/src/services/matcher.ts b/src/services/matcher.ts
+index cd10e0f8..7fc428a6 100644
+--- a/src/services/matcher.ts
++++ b/src/services/matcher.ts
+@@ -66,9 +66,11 @@ export function quickMatch(resume: Partial<ResumeData>, jd: JDProfile): QuickMat
+  */
+ export async function detailedMatch(
+   resume: ResumeData,
+-  jd: JDProfile
++  jd: JDProfile,
++  isCurrent: () => boolean = () => true
+ ): Promise<MatchResult> {
+   const stored = await chrome.storage.local.get('settings');
++  if (!isCurrent()) throw new Error('分析上下文已变更');
+   const settings = mergeSettings(stored.settings);
+   const prompt = settings.privacy.enableSanitization
+     ? removeSensitiveInfo(buildMatchPrompt(sanitizeResume(resume), jd))
+diff --git a/src/sidebar/CandidateDetail.tsx b/src/sidebar/CandidateDetail.tsx
+index 457975a6..68221929 100644
+--- a/src/sidebar/CandidateDetail.tsx
++++ b/src/sidebar/CandidateDetail.tsx
+@@ -1,15 +1,20 @@
++import { evidence } from './evidence';
++import { screenResume } from './screening';
+ /**
+  * 候选人详情组件
+  */
+ 
+-import React, { useState } from 'react';
+-import { Candidate, useCandidateStore } from '../stores/candidates';
++import React from 'react';
++import { Candidate, currentResult, useCandidateStore } from '../stores/candidates';
+ import { JDProfile } from '../types/jd';
+ import { PlatformAdapter } from '../types/platform';
+ import { renderMessageTemplate } from '../utils/template';
+ import { useSettingsStore } from '../stores/settings';
+ 
+ interface CandidateDetailProps {
++  position?: number;
++  total?: number;
++  onMove?: (step: number) => void;
+   candidate: Candidate;
+   activeJD: JDProfile | null;
+   onBack: () => void;
+@@ -17,20 +22,18 @@ interface CandidateDetailProps {
+ }
+ 
+ const CandidateDetail: React.FC<CandidateDetailProps> = ({
+-  candidate,
++  position = 0, total = 1, onMove, candidate,
+   activeJD,
+   onBack,
+   adapter,
+ }) => {
+-  const [analyzing, setAnalyzing] = useState(false);
++  const analyzing = candidate.status === 'analyzing';
+   const settings = useSettingsStore(state => state.settings);
+-  const { analyzeCandidate, sendGreeting } = useCandidateStore();
++  const { analyzeCandidate, sendGreeting, analyzing: batchBusy, candidates } = useCandidateStore();
+ 
+   const handleAnalyze = async () => {
+     if (!activeJD) return;
+-    setAnalyzing(true);
+     await analyzeCandidate(candidate, activeJD, adapter, true);
+-    setAnalyzing(false);
+   };
+ 
+   const handleSendGreeting = async () => {
+@@ -56,70 +59,77 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
+     return 'low';
+   };
+ 
+-  const detailResult = candidate.jdId === activeJD?.id ? candidate.detailResult : undefined;
+-  const result = candidate.jdId === activeJD?.id ? candidate.detailResult || candidate.quickResult : undefined;
++  const detailResult = currentResult(candidate, activeJD);
++  const quote = detailResult && evidence(candidate.resume, detailResult);
++  const reason = detailResult?.workMatch.highlights.find(value => value.trim())
++    || Object.values(detailResult?.hardConditions || {}).find(condition => condition.reason.trim())?.reason;
++  const local = activeJD && !detailResult && screenResume(candidate.resume, activeJD);
+ 
+   return (
++    <>
+     <div className="candidate-detail">
+       <div className="detail-header">
+         <button className="back-btn" onClick={onBack}>
+           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
+             <polyline points="15 18 9 12 15 6"></polyline>
+           </svg>
+-          返回
++          返回列表
+         </button>
++        <span>第 {position+1} / {total} 人</span>
+       </div>
+ 
+       {/* 基本信息 */}
+       <div className="detail-section">
+         <h3>{candidate.resume.basic.name}</h3>
+         <div className="basic-info">
+-          <span>{candidate.resume.basic.age}岁</span>
++          {candidate.resume.basic.age > 0 && <span>{candidate.resume.basic.age}岁</span>}
+           <span>{candidate.resume.basic.gender}</span>
+           <span>{candidate.resume.basic.education}</span>
+-          <span>{candidate.resume.basic.experience}年经验</span>
++          <span>{candidate.resume.basic.experienceKnown === false ? '年限未知' : candidate.resume.basic.experience + '年经验'}</span>
+         </div>
+         <div className="school-info">
+-          {candidate.resume.basic.school} · {candidate.resume.basic.major}
++          {[candidate.resume.basic.school, candidate.resume.basic.major].filter(Boolean).join(' · ')}
+         </div>
+       </div>
+ 
+-      {/* 匹配结果 */}
++      {local && <section className="detail-section">
++        <h4>初筛</h4>
++        <p>依据 {local.reason}</p>
++        <p>待核实 {local.check}</p>
++      </section>}
+       {activeJD && (
+         <div className="detail-section">
+           <div className="section-header">
+             <h4>匹配分析</h4>
+-            {!detailResult && (
+-              <button
+-                className="ra-btn ra-btn-secondary"
+-                onClick={handleAnalyze}
+-                disabled={analyzing}
+-              >
+-                {analyzing ? (
+-                  <>
+-                    <span className="ra-loading" style={{ marginRight: '6px' }}></span>
+-                    分析中
+-                  </>
+-                ) : (
+-                  <>
+-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
+-                      <circle cx="11" cy="11" r="8"></circle>
+-                      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+-                    </svg>
+-                    详细分析
+-                  </>
+-                )}
+-              </button>
+-            )}
++            <button className="ra-btn ra-btn-secondary" onClick={handleAnalyze}
++              disabled={batchBusy || candidates.some(c=>c.request) || analyzing || candidate.status === 'sending'}>
++              {analyzing ? '分析中' : detailResult ? '重新分析' : 'AI 详细分析'}
++            </button>
+           </div>
+ 
+-          {result ? (
++          {detailResult ? (
+             <div className="match-result">
+-              <div className={`overall-score ${getScoreClass(result.score)}`}>
+-                <span className="score">{result.score}</span>
+-                <span className="label">匹配度</span>
++              <div className={`overall-score ${getScoreClass(detailResult.score)}`}>
++                <span className="score">{detailResult.score}</span>
++                <span className="label">AI 匹配度</span>
+               </div>
+ 
++              <h4>匹配依据</h4>
++              <p>{(settings.display.showReason ? reason : quote?.text) || '暂无可核实依据'}</p>
++              {quote ? <blockquote className="ra-quote">
++                <strong>简历原文 · {quote.section}</strong><p>“{quote.text}”</p>
++              </blockquote> : <p>请在智联原简历核实</p>}
++              <h4 className="ra-question">待核实</h4>
++              <p>{detailResult.concerns[0] || detailResult.workMatch.gaps[0] || '请核对项目职责与贡献'}</p>
++              {detailResult.interviewQuestions[0] && <><h4>建议追问</h4><p>{detailResult.interviewQuestions[0]}</p></>}
++              <details>
++                <summary>查看完整分析</summary>
++                {settings.display.showReason && <>
++                  {Object.values(detailResult.hardConditions).map((item,i)=><p key={i}>{item.reason}</p>)}
++                  {detailResult.workMatch.highlights.map((item,i)=><p key={i}>{item}</p>)}
++                </>}
++                {detailResult.workMatch.gaps.map((item,i)=><p key={i}>{item}</p>)}
++                {detailResult.interviewQuestions.slice(1).map((item,i)=><p key={i}>{item}</p>)}
+               {detailResult && (
+                 <>
+                   {/* 标签 */}
+@@ -174,16 +184,10 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
+                   </div>
+                 </>
+               )}
++              </details>
+             </div>
+           ) : (
+-            <div className="no-result">
+-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--ra-text-faint)', marginBottom: '8px' }}>
+-                <circle cx="12" cy="12" r="10"></circle>
+-                <line x1="12" y1="8" x2="12" y2="12"></line>
+-                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+-              </svg>
+-              <p>请选择职位画像并进行分析</p>
+-            </div>
++            <p>仅在点击分析后读取简历</p>
+           )}
+         </div>
+       )}
+@@ -194,9 +198,9 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
+         <button
+           className="ra-btn ra-btn-primary"
+           onClick={handleSendGreeting}
+-          disabled={!activeJD || candidate.status === 'sent' || candidate.status === 'sending' || candidate.status === 'analyzing'}
++          disabled={batchBusy || !activeJD || (candidate.contacted || candidate.status === 'sent') || candidate.status === 'sending' || candidate.status === 'analyzing'}
+         >
+-          {candidate.status === 'sent' ? (
++          {(candidate.contacted || candidate.status === 'sent') ? (
+             <>
+               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
+                 <polyline points="20 6 9 17 4 12"></polyline>
+@@ -215,6 +219,11 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
+         </button>
+       </div>
+     </div>
++    <footer className="ra-foot ra-actions">
++      <button disabled={position <= 0} onClick={() => onMove?.(-1)}>上一位</button>
++      <button className="ra-primary" disabled={position >= total - 1} onClick={() => onMove?.(1)}>下一位</button>
++    </footer>
++    </>
+   );
+ };
+ 
+diff --git a/src/sidebar/CandidateList.tsx b/src/sidebar/CandidateList.tsx
+index 7bf52ea1..26b79ca2 100644
+--- a/src/sidebar/CandidateList.tsx
++++ b/src/sidebar/CandidateList.tsx
+@@ -1,135 +1,128 @@
+-/**
+- * 候选人列表组件
+- */
+-
+-import React from 'react';
+-import { Candidate, useCandidateStore } from '../stores/candidates';
+-import { JDProfile } from '../types/jd';
+-import { quickMatch } from '../services/matcher';
+-import { PlatformAdapter } from '../types/platform';
++import { useEffect, useLayoutEffect, useRef, useState } from 'react';
++import { aiService } from '../services/ai-provider';
++import type { PlatformAdapter } from '../types/platform';
+ import { useSettingsStore } from '../stores/settings';
++import { Candidate, currentResult, eligible, useCandidateStore } from '../stores/candidates';
++import type { JDProfile } from '../types/jd';
++import { screenResume, priorityOrder } from './screening';
+ 
+-interface CandidateListProps {
++interface Props {
+   candidates: Candidate[];
+   activeJD: JDProfile | null;
+   adapter: PlatformAdapter;
+-  onSelect: (candidate: Candidate) => void;
++  hidden?: boolean;
++  returnId?: string;
++  onSelect: (candidate: Candidate, ids: string[]) => void;
+ }
+ 
+-const CandidateList: React.FC<CandidateListProps> = ({ candidates, activeJD, adapter, onSelect }) => {
+-  const threshold = useSettingsStore(state => state.settings.match.defaultThreshold);
+-  const analyzing = useCandidateStore(state => state.analyzing);
+-  const getScore = (candidate: Candidate): number => {
+-    if (candidate.detailResult && candidate.jdId === activeJD?.id) {
+-      return candidate.detailResult.score;
+-    }
+-    if (candidate.quickResult && candidate.jdId === activeJD?.id) {
+-      return candidate.quickResult.score;
+-    }
+-    if (activeJD) {
+-      return quickMatch(candidate.resume, activeJD).score;
+-    }
+-    return 0;
+-  };
+-
+-  const getScoreClass = (score: number): string => {
+-    if (score >= threshold) return 'high';
+-    if (score >= 40) return 'medium';
+-    return 'low';
+-  };
+-
+-  const getStatusText = (status: Candidate['status']): string => {
+-    switch (status) {
+-      case 'pending':
+-        return '待分析';
+-      case 'analyzing':
+-        return '分析中';
+-      case 'ready':
+-        return '已分析';
+-      case 'sending':
+-        return '发送中';
+-      case 'sent':
+-        return '已发送';
+-      case 'error':
+-        return '错误';
+-      default:
+-        return '';
+-    }
+-  };
++export default function CandidateList({ candidates, activeJD, adapter, hidden, returnId, onSelect }: Props) {
++  const { display: { showReason }, match: {defaultThreshold: threshold} } = useSettingsStore(state => state.settings);
++  const { analyzing, batch, runBatch } = useCandidateStore();
++  const [priority, sort] = useState(false);
++  const [chosen, choose] = useState<string[]>([]);
++  const [notice, notify] = useState('');
++  const scroll = useRef<HTMLDivElement>(null);
++  const offset = useRef<number>();
++  const busy = analyzing || candidates.some(c => c.request);
++  const available = activeJD ? eligible(candidates, activeJD) : [];
++  const selected = chosen.filter(id => available.includes(id));
++  useEffect(() => {
++    if (chosen.length !== selected.length) choose(selected);
++  }, [chosen, selected]);
+ 
+-  const handleBatchAnalyze = () => {
+-    if (activeJD) {
+-      useCandidateStore.getState().analyzeAll(activeJD, adapter);
++  useLayoutEffect(() => {
++    if (hidden || offset.current === undefined || !scroll.current) return;
++    const list = scroll.current;
++    const buttons = Array.from(list.querySelectorAll<HTMLButtonElement>('.ra-row'));
++    const target = buttons.find(b => b.dataset.id === returnId) || buttons[0];
++    if (target) {
++      list.scrollTop += target.getBoundingClientRect().top - list.getBoundingClientRect().top - offset.current;
++      target.focus({preventScroll:true});
+     }
+-  };
++    offset.current = undefined;
++  }, [hidden, returnId]);
+ 
+-  return (
+-    <div className="candidate-list">
+-      <div className="list-header">
+-        <span>
+-          候选人
+-          <span style={{ marginLeft: '6px', fontWeight: '400', color: 'var(--ra-text-faint)' }}>
+-            {candidates.length}
+-          </span>
++  let rows = candidates;
++  if (activeJD && priority) {
++    if (analyzing && batch) {
++      const order = priorityOrder(batch.initial, activeJD, threshold).map(c => c.resume.id);
++      const rank = (c: Candidate) => order.includes(c.resume.id) ? order.indexOf(c.resume.id) : order.length;
++      rows = [...candidates].sort((a,b) => rank(a)-rank(b));
++    } else rows = priorityOrder(candidates, activeJD, threshold);
++  }
++  const ids = rows.map(c => c.resume.id);
++  const count = rows.filter(c => currentResult(c,activeJD)).length;
++  function start(retryId?: string) {
++    if (!activeJD || busy) return;
++    if (!aiService.isReady()) { notify('请先在设置中填写 API Key'); return; }
++    notify('');
++    void runBatch(retryId ? [retryId] : selected, activeJD, adapter, !!retryId);
++  }
++  return <div className="ra-browser" hidden={hidden}>
++    <div className="ra-tools">
++      <button aria-pressed={!priority} onClick={() => sort(false)}>智联原序</button>
++      <button aria-pressed={priority} disabled={!activeJD} onClick={() => sort(true)}>优先看</button>
++      <small>共 {rows.length} 人 · {selected.length ? '已选 ' + selected.length : 'AI 已分析 ' + count} 人</small>
++    </div>
++    <div className="candidate-list" ref={scroll}>
++    {!rows.length && <p className="empty-state">当前页暂无候选人</p>}
++    {rows.map((candidate,index) => {
++      const { resume } = candidate;
++      const { basic } = resume;
++      const ai = currentResult(candidate, activeJD);
++      const local = activeJD && screenResume(resume, activeJD);
++      const reason = (showReason && ai && ai.workMatch.highlights[0]) || local?.reason;
++      const check = (showReason && ai && ai.concerns[0]) || local?.check;
++      const ambiguous = ids.indexOf(resume.id) !== ids.lastIndexOf(resume.id);
++      const checked = selected.includes(resume.id);
++      const waiting = analyzing && batch?.ids.includes(resume.id) && !batch.done.includes(resume.id)
++        && !batch.failed.includes(resume.id) && !candidate.phase;
++      return <div className="ra-entry" key={ambiguous ? resume.id + ':' + index : resume.id}>
++        {activeJD && !ambiguous && (ai
++          ? <span className="ra-finished" title="已分析，可在详情重新分析" aria-label="已分析，可在详情重新分析">✓</span>
++          : <input type="checkbox" aria-label={'选择' + basic.name} disabled={busy || !available.includes(resume.id)}
++              checked={checked} onChange={() => choose(checked ? selected.filter(id => id !== resume.id) : [...selected,resume.id])}/>)}
++        <button type="button" className="ra-row" data-id={resume.id} disabled={ambiguous} onClick={event => {
++          offset.current = event.currentTarget.getBoundingClientRect().top - (scroll.current?.getBoundingClientRect().top || 0);
++          onSelect(candidate,ids.filter(id => ids.indexOf(id) === ids.lastIndexOf(id)));
++        }}>
++        <span className="ra-person">
++          <strong title={basic.name}>{basic.name || '姓名未知'}</strong>
++          <span>{basic.experienceKnown === false ? '年限未知' : basic.experience + ' 年'} · {basic.education || '学历未知'}</span>
++          {activeJD && <b>{ai ? 'AI ' + ai.score : '初筛'}</b>}
+         </span>
+-        {activeJD && candidates.length > 0 && (
+-          <button className="ra-btn ra-btn-secondary" onClick={handleBatchAnalyze} disabled={analyzing}>
+-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
+-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+-              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+-              <line x1="12" y1="22.08" x2="12" y2="12"></line>
+-            </svg>
+-            批量分析
+-          </button>
+-        )}
+-      </div>
+-
+-      {candidates.length === 0 ? (
+-        <div className="empty-state">
+-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--ra-text-faint)', marginBottom: '12px' }}>
+-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+-            <circle cx="9" cy="7" r="4"></circle>
+-            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+-            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+-          </svg>
+-          <p>暂无候选人数据</p>
+-          <p className="hint">请浏览招聘平台的简历列表页</p>
+-        </div>
+-      ) : (
+-        <div className="list-content">
+-          {candidates.map((candidate) => {
+-            const score = getScore(candidate);
+-            const scoreClass = getScoreClass(score);
++        {(candidate.contacted || candidate.status === 'sent') && <small>已发送</small>}
++        {candidate.status === 'sending' && <small>发送中</small>}
++        {ambiguous && <small>编号重复，请核对原简历</small>}
++        {waiting && <small>等待</small>}
++        {candidate.phase && <small>{candidate.phase}</small>}
+ 
+-            return (
+-              <div
+-                key={candidate.resume.id}
+-                className="candidate-card"
+-                onClick={() => onSelect(candidate)}
+-              >
+-                <div className="card-header">
+-                  <span className="name">{candidate.resume.basic.name}</span>
+-                  <span className={`match-score ${scoreClass}`}>{score}</span>
+-                </div>
+-                <div className="card-info">
+-                  <span>{candidate.resume.basic.education}</span>
+-                  <span>{candidate.resume.basic.experience}年经验</span>
+-                </div>
+-                <div className="card-intention">
+-                  {candidate.resume.intention.position}
+-                </div>
+-                <div className="card-status">
+-                  <span className={`status ${candidate.status}`}>
+-                    {getStatusText(candidate.status)}
+-                  </span>
+-                </div>
+-              </div>
+-            );
+-          })}
+-        </div>
+-      )}
++        {local && <>
++          <span className="ra-line"><b>依据</b><span title={reason}>{reason}</span></span>
++          <span className="ra-line"><b>待核实</b><span title={check}>{check}</span></span>
++        </>}
++        </button>
++        {candidate.error && <div className="ra-failure">{candidate.error}
++          {!ai && candidate.analysisFailed && !ambiguous &&
++            <button disabled={busy} onClick={() => start(resume.id)}>重试</button>}
++        </div>}
++      </div>;
++    })}
+     </div>
+-  );
+-};
+-
+-export default CandidateList;
++    {(activeJD || batch?.stopped) && <footer className="ra-foot">
++      <small>达标线 {threshold} 分 · 同组保持智联原序</small>
++      {notice && !aiService.isReady() && <div role="alert">{notice}</div>}
++      {batch && <div role="status">{batch.stopped ? '已中断' : analyzing ? '已处理' : '已完成'}
++        {' '}{batch.done.length + batch.failed.length}/{batch.ids.length} · 成功 {batch.done.length} · 失败 {batch.failed.length}
++        {batch.stopped && ' · 未执行 ' + (batch.ids.length - batch.started) + ' · 已取消 ' + (batch.started - batch.done.length - batch.failed.length)}
++      </div>}
++      {selected.length > 0 && <>
++        <small>读取详情可能切换智联当前简历</small>
++        <div className="ra-actions">
++          <button disabled={busy} onClick={() => { choose([]); notify(''); }}>取消选择</button>
++          <button className="ra-primary" disabled={busy} onClick={() => start()}>AI 分析已选 {selected.length} 人</button>
++        </div>
++      </>}
++    </footer>}
++  </div>;
++}
+diff --git a/src/sidebar/JDManager.tsx b/src/sidebar/JDManager.tsx
+index 138a073b..8a52ca88 100644
+--- a/src/sidebar/JDManager.tsx
++++ b/src/sidebar/JDManager.tsx
+@@ -14,7 +14,7 @@ interface JDManagerProps {
+ const JDManager: React.FC<JDManagerProps> = ({ onBack }) => {
+   const { jds, activeJD, createJD, updateJD, deleteJD, setActiveJD } = useJDStore();
+   const [editingJD, setEditingJD] = useState<JDProfile | null>(null);
+-  const [isCreating, setIsCreating] = useState(false);
++  const [isCreating, setIsCreating] = useState(jds.length === 0);
+   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
+ 
+   const handleCreate = () => {
+diff --git a/src/sidebar/JDSelector.tsx b/src/sidebar/JDSelector.tsx
+index 192221ba..1c72216d 100644
+--- a/src/sidebar/JDSelector.tsx
++++ b/src/sidebar/JDSelector.tsx
+@@ -6,26 +6,27 @@ import React from 'react';
+ import { JDProfile } from '../types/jd';
+ 
+ interface JDSelectorProps {
++  locked?: boolean;
+   jds: JDProfile[];
+   activeJD: JDProfile | null;
+   onSelect: (jd: JDProfile | null) => void;
+   onManage: () => void;
+ }
+ 
+-const JDSelector: React.FC<JDSelectorProps> = ({ jds, activeJD, onSelect, onManage }) => {
++const JDSelector: React.FC<JDSelectorProps> = ({ locked, jds, activeJD, onSelect, onManage }) => {
+   return (
+     <div className="jd-selector">
+       <div className="jd-selector-header">
+         <label>职位画像</label>
+-        <button className="manage-btn" onClick={onManage} title="管理职位画像">
++        <button disabled={locked} className="manage-btn" onClick={onManage} title="管理职位画像">
+           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px' }}>
+             <path d="M12 20h9"></path>
+             <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+           </svg>
+-          管理
++          {jds.length ? '管理' : '新建职位'}
+         </button>
+       </div>
+-      <select
++      <select disabled={locked} aria-label="选择职位画像"
+         value={activeJD?.id || ''}
+         onChange={(e) => {
+           const jd = jds.find((j) => j.id === e.target.value);
+diff --git a/src/sidebar/evidence.ts b/src/sidebar/evidence.ts
+new file mode 100644
+index 00000000..f577964e
+--- /dev/null
++++ b/src/sidebar/evidence.ts
+@@ -0,0 +1,16 @@
++import type { ResumeData } from '../types/resume';
++import type { MatchResult } from '../types/match';
++
++export function evidence(resume: ResumeData, result: MatchResult) {
++  const sources = [
++    ...resume.workHistory.map(work => ({ section:'工作经历', text:work.description })),
++    { section:'自我评价', text:resume.selfEvaluation },
++  ];
++  const claims = [...result.workMatch.highlights, ...Object.values(result.hardConditions).map(c => c.reason)];
++  for (const claim of claims) {
++    const text = claim.trim().replace(/^[“"]|[”"]$/g,'');
++    if (text.length < 4) continue;
++    const source = sources.find(item => item.text.includes(text));
++    if (source) return {section:source.section,text};
++  }
++}
+diff --git a/src/sidebar/index.tsx b/src/sidebar/index.tsx
+index f741f1a8..fdd9130d 100644
+--- a/src/sidebar/index.tsx
++++ b/src/sidebar/index.tsx
+@@ -24,10 +24,44 @@ const Sidebar: React.FC<SidebarProps> = ({ adapter }) => {
+   const [viewMode, setViewMode] = useState<ViewMode>('list');
+   const [collapsed, setCollapsed] = useState(false);
+ 
++  const visibility = React.useRef({ collapsed: false, touched: false });
++  const toggleSidebar = React.useCallback(() => {
++    const next = !visibility.current.collapsed;
++    visibility.current = { collapsed: next, touched: true };
++    setCollapsed(next);
++    void chrome.storage.local.set({sidebarCollapsed: next}).catch(() => undefined);
++  }, []);
++
++  useEffect(() => {
++    let mounted = true;
++    void chrome.storage.local.get('sidebarCollapsed').then(data => {
++      if (mounted && !visibility.current.touched && data.sidebarCollapsed === true) {
++        visibility.current.collapsed = true;
++        setCollapsed(true);
++      }
++    }).catch(() => undefined);
++    return () => { mounted = false; };
++  }, []);
++
+   const { jds, activeJD, loadJDs } = useJDStore();
+-  const { candidates, selectedCandidate, selectCandidate, setCandidates } = useCandidateStore();
++  const [review, setReview] = useState<string[]>([]);
++  const [notice, setNotice] = useState('');
++  const { generation, analyzing, candidates, selectedCandidate, selectCandidate, setCandidates } = useCandidateStore();
+   const { loadSettings, settings } = useSettingsStore();
+ 
++  const [readFailed, setReadFailed] = useState(false);
++
++  const visible = review.filter(id => candidates.filter(c => c.resume.id === id).length === 1);
++  const position = visible.indexOf(selectedCandidate?.resume.id || '');
++  useEffect(() => {
++    if (viewMode !== 'detail') return;
++    if (visible.length !== review.length) setReview(visible);
++    if (position < 0) {
++      setViewMode('list');
++      setNotice('候选名单已变化，请重新选择');
++    }
++  }, [viewMode, visible, review, position]);
++
+   // 初始化
+   useEffect(() => {
+     loadSettings();
+@@ -44,71 +78,76 @@ const Sidebar: React.FC<SidebarProps> = ({ adapter }) => {
+     const handleRouteChange = () => {
+       try {
+         const items = adapter.extractListItems();
+-        if (items.length) setCandidates(items.map(item => item.basicInfo));
+-        else {
+-          try { setCandidates([adapter.extractResumeDetail()]); }
+-          catch { setCandidates([]); }
+-        }
+-      } catch (error) { console.error('提取简历失败:', error); }
++        if (!items.length && new URLSearchParams(location.search).has('resumeNumber')) {
++          setCandidates([adapter.extractResumeDetail()]);
++        } else setCandidates(items.map(item => item.basicInfo));
++        setReadFailed(false);
++      } catch {
++        setCandidates([]);
++        setReadFailed(true);
++      }
+     };
+ 
+     window.addEventListener('routeChange', handleRouteChange);
+     handleRouteChange();
+-    const toggleSidebar = () => setCollapsed(value => !value);
++
+     window.addEventListener('toggleSidebar', toggleSidebar);
+ 
+     return () => {
++      setCandidates([]);
+       window.removeEventListener('routeChange', handleRouteChange);
+       window.removeEventListener('toggleSidebar', toggleSidebar);
+     };
+-  }, [adapter, setCandidates]);
++  }, [adapter, setCandidates, toggleSidebar]);
+ 
+   useEffect(() => {
+     const container = document.getElementById('recruitment-assistant-sidebar');
+     container?.classList.toggle('collapsed', collapsed);
+     if (container) {
+-      container.style.width = collapsed ? '48px' : settings.display.sidebarWidth + 'px';
++      container.style.width = collapsed ? '28px' : settings.display.sidebarWidth + 'px';
+       container.style.setProperty('--ra-success', settings.display.scoreColors.high);
+       container.style.setProperty('--ra-warning', settings.display.scoreColors.medium);
+       container.style.setProperty('--ra-error', settings.display.scoreColors.low);
+     }
+   }, [collapsed, settings.display.sidebarWidth, settings.display.scoreColors]);
+ 
+-  if (collapsed) {
+-    return (
+-      <div className="collapsed-sidebar" onClick={() => setCollapsed(false)}>
+-        <span>展开</span>
+-      </div>
+-    );
+-  }
+-
+   return (
+-    <div className="sidebar-container">
++    <>
++    {collapsed && <button type="button" className="collapsed-sidebar" aria-label="展开侧边栏" onClick={toggleSidebar}>
++      <span>展开</span>
++    </button>}
++    <div className="sidebar-container" hidden={collapsed}>
+       <Header
+         collapsed={collapsed}
+-        onToggle={() => setCollapsed(!collapsed)}
++        onToggle={toggleSidebar}
+         onSettings={() => setViewMode(viewMode === 'settings' ? 'list' : 'settings')}
+       />
+ 
+-      {viewMode === 'settings' ? (
+-        <SettingsPanel />
+-      ) : viewMode === 'jdManager' ? (
+-        <JDManager onBack={() => setViewMode('list')} />
+-      ) : (
+-        <>
+-          <JDSelector
++      {viewMode === 'settings' && <SettingsPanel />}
++      {viewMode === 'jdManager' && <JDManager onBack={() => setViewMode('list')} />}
++      {(viewMode === 'list' || viewMode === 'detail') && <JDSelector
++            locked={analyzing}
+             jds={jds}
+             activeJD={activeJD}
+             onSelect={(jd) => useJDStore.getState().setActiveJD(jd)}
+             onManage={() => setViewMode('jdManager')}
+-          />
++          />}
+ 
+-          {viewMode === 'list' && (
++          {viewMode === 'list' && readFailed && <div role="alert">列表读取失败
++            <button onClick={() => window.dispatchEvent(new Event('routeChange'))}>重试</button>
++          </div>}
++          {notice && <p role="status">{notice}</p>}
++          {!readFailed && (
+             <CandidateList
++              key={'list-' + generation}
++              adapter={adapter}
++              hidden={viewMode !== 'list'}
++              returnId={selectedCandidate?.resume.id}
+               candidates={candidates}
+               activeJD={activeJD}
+-              adapter={adapter}
+-              onSelect={(c) => {
++              onSelect={(c, ids) => {
++                setNotice('');
++                setReview(ids);
+                 selectCandidate(c);
+                 setViewMode('detail');
+               }}
+@@ -117,15 +156,21 @@ const Sidebar: React.FC<SidebarProps> = ({ adapter }) => {
+ 
+           {viewMode === 'detail' && selectedCandidate && (
+             <CandidateDetail
++              key={'detail-' + selectedCandidate.resume.id}
++              position={position}
++              total={visible.length}
++              onMove={step => {
++                const target = candidates.find(c => c.resume.id === visible[position + step]);
++                if (target) selectCandidate(target);
++              }}
+               candidate={selectedCandidate}
+               activeJD={activeJD}
+               onBack={() => setViewMode('list')}
+               adapter={adapter}
+             />
+           )}
+-        </>
+-      )}
+     </div>
++    </>
+   );
+ };
+ 
+diff --git a/src/sidebar/screening.ts b/src/sidebar/screening.ts
+new file mode 100644
+index 00000000..e0de4ebb
+--- /dev/null
++++ b/src/sidebar/screening.ts
+@@ -0,0 +1,42 @@
++import { currentResult, type Candidate } from '../stores/candidates';
++import type { ResumeData } from '../types/resume';
++import type { JDProfile } from '../types/jd';
++
++const levels = ['初中', '高中', '中专', '大专', '本科', '硕士', '博士'];
++
++export function screenResume({ basic, skills }: ResumeData, job: JDProfile) {
++  const req = job.requirements;
++  const gaps: string[] = [];
++  const facts: string[] = [];
++  const questions: string[] = [];
++  if (req.education && req.education !== '不限') {
++    const actual = levels.indexOf(basic.education);
++    const minimum = levels.indexOf(req.education.replace(/及以上$/, ''));
++    if (actual < 0 || minimum < 0) questions.push('学历');
++    else if (actual < minimum) gaps.push(basic.education + '低于要求的' + req.education);
++    else facts.push(basic.education);
++  }
++  if (req.experience > 0) {
++    if (basic.experienceKnown === false) questions.push('工作年限');
++    else if (basic.experience < req.experience) gaps.push('经验少于要求的 ' + req.experience + ' 年');
++    else facts.push(basic.experience + ' 年经验');
++  }
++  const group = gaps.length ? 4 : questions.length || !facts.length ? 3 : 2;
++  const requiredSkill = req.skills.find(skill => !skills.includes(skill));
++  if (requiredSkill) questions.push(requiredSkill + ' 项目经验');
++  else if (!skills.length) questions.push('列表未提供技能信息');
++  const reason = [...gaps, facts.length ? facts.join('、') + (facts.length > 1 ? '均符合要求' : '符合要求') : '']
++    .filter(Boolean).join('，') || (questions.includes('学历') || questions.includes('工作年限')
++      ? '已读资料不足以判断' : '当前岗位未设置初筛条件');
++  return { group, reason, check: questions.join('、') || '项目职责与贡献' };
++}
++
++export function priorityOrder(rows: Candidate[], job: JDProfile, threshold: number) {
++  const groups: Candidate[][] = [[], [], [], []];
++  for (const row of rows) {
++    const result = currentResult(row, job);
++    const group = result ? (result.score >= threshold ? 1 : 4) : screenResume(row.resume, job).group;
++    groups[group - 1].push(row);
++  }
++  return groups.flat();
++}
+diff --git a/src/stores/candidates.ts b/src/stores/candidates.ts
+index c63a6e03..94afd2e8 100644
+--- a/src/stores/candidates.ts
++++ b/src/stores/candidates.ts
+@@ -1,3 +1,5 @@
++import { aiService } from '../services/ai-provider';
++import { useJDStore } from './jds';
+ import { create } from 'zustand';
+ import { ResumeData } from '../types/resume';
+ import { MatchResult, QuickMatchResult } from '../types/match';
+@@ -8,6 +10,12 @@ import { JDProfile } from '../types/jd';
+ 
+ export interface Candidate {
+   resume: ResumeData;
++  listResume?: ResumeData;
++  request?: symbol;
++  phase?: '读取中' | '分析中';
++  contacted?: boolean;
++  analysisFailed?: boolean;
++  jobVersion?: string;
+   quickResult?: QuickMatchResult;
+   detailResult?: MatchResult;
+   jdId?: string;
+@@ -15,17 +23,77 @@ export interface Candidate {
+   error?: string;
+ }
+ 
++interface Batch {
++  token: symbol;
++  ids: string[];
++  done: string[];
++  failed: string[];
++  started: number;
++  stopped?: boolean;
++  initial: Candidate[];
++}
++
++function interrupted(batch?: Batch) {
++  return batch && { ...batch, stopped: true, initial: [] };
++}
++
++export function eligible(rows: Candidate[], job: JDProfile) {
++  const ids = rows.map(row => row.resume.id);
++  return rows.filter(row => row.resume.id && ids.indexOf(row.resume.id) === ids.lastIndexOf(row.resume.id)
++    && !currentResult(row, job) && row.status !== 'sending').map(row => row.resume.id);
++}
++
++function safeFailure(error: unknown) {
++  const message = error instanceof Error ? error.message : '';
++  if (message.includes('填写 API Key')) return '请先在设置中填写 API Key';
++  if (message.includes('API Key')) return 'API Key 无效，请检查设置';
++  if (/目标|编号|简历|身份|详情/.test(message)) return '请在智联打开正确且完整的简历，核对身份后重试';
++  if (/JSON|分数|字段/.test(message)) return 'AI 返回格式或分数无效，请重试';
++  return '请检查网络和模型配置后重试';
++}
++
+ interface CandidateState {
++  batch?: Batch;
++  runBatch: (ids: string[], jd: JDProfile, adapter: PlatformAdapter, retry?: boolean) => Promise<void>;
+   candidates: Candidate[];
+   selectedCandidate: Candidate | null;
+   analyzing: boolean;
+-  setCandidates: (resumes: ResumeData[]) => void;
++  page: string;
++  generation: number;
++  contactedIds: Set<string>;
++  sendingIds: Set<string>;
++  setCandidates: (resumes: ResumeData[], page?: string) => void;
+   selectCandidate: (candidate: Candidate | null) => void;
+-  analyzeCandidate: (candidate: Candidate, jd: JDProfile, adapter?: PlatformAdapter, forceDetail?: boolean) => Promise<void>;
+-  analyzeAll: (jd: JDProfile, adapter?: PlatformAdapter) => Promise<void>;
++  analyzeCandidate: (candidate: Candidate, jd: JDProfile, adapter?: PlatformAdapter, forceDetail?: boolean, token?: symbol) => Promise<void>;
++
+   sendGreeting: (candidate: Candidate, message: string) => Promise<boolean>;
+ }
+ 
++export function pageIdentity() {
++  const url = new URL(location.href);
++  url.searchParams.delete('resumeNumber');
++  url.searchParams.sort();
++  return url.pathname + url.search + url.hash;
++}
++
++export function jobVersion(job: JDProfile | null) {
++  return job ? JSON.stringify([job.id, job.updatedAt, job.requirements, job.content, job.name]) : '';
++}
++
++export function currentResult(candidate: Candidate, job: JDProfile | null) {
++  return job && candidate.jdId === job.id && candidate.jobVersion === jobVersion(job)
++    ? candidate.detailResult : undefined;
++}
++
++function snapshot(resume: ResumeData) {
++  return JSON.stringify([resume.basic, resume.intention, resume.skills, resume.workHistory, resume.selfEvaluation]);
++}
++
++function fresh(resume: ResumeData, old?: Candidate): Candidate {
++  const contacted = old?.contacted || old?.status === 'sent';
++  return { resume, contacted, status: old?.status === 'sending' ? 'sending' : contacted ? 'sent' : 'pending' };
++}
++
+ function updateCandidate(state: CandidateState, id: string, changes: Partial<Candidate>) {
+   const candidates = state.candidates.map(c => c.resume.id === id ? { ...c, ...changes } : c);
+   const selectedCandidate = state.selectedCandidate?.resume.id === id
+@@ -35,61 +103,130 @@ function updateCandidate(state: CandidateState, id: string, changes: Partial<Can
+ }
+ 
+ export const useCandidateStore = create<CandidateState>((set, get) => ({
++  page: '', generation: 0, contactedIds: new Set(), sendingIds:new Set(),
+   candidates: [], selectedCandidate: null, analyzing: false,
+ 
+-  setCandidates: resumes => set(state => {
++  setCandidates: (resumes, page = pageIdentity()) => set(state => {
++    const changed = state.page !== page;
++    const counts = new Map<string, number>();
++    for (const { id } of resumes) counts.set(id, (counts.get(id) || 0) + 1);
+     const existing = new Map(state.candidates.map(c => [c.resume.id, c]));
+-    const candidates = resumes.map(resume => existing.get(resume.id) || { resume, status: 'pending' as const });
+-    const selectedCandidate = candidates.find(c => c.resume.id === state.selectedCandidate?.resume.id) || null;
+-    return { candidates, selectedCandidate };
++    const candidates = resumes.map(resume => {
++      const old = changed || counts.get(resume.id) !== 1 ? undefined : existing.get(resume.id);
++      if (state.sendingIds.has(resume.id)) return {...(old || {resume}),status:'sending' as const};
++      if (!old && state.contactedIds.has(resume.id)) return {resume, contacted:true, status:'sent' as const};
++      return old && snapshot(old.listResume || old.resume) === snapshot(resume) ? old : fresh(resume, old);
++    });
++    const selectedCandidate = changed ? null : candidates.find(c => c.resume.id === state.selectedCandidate?.resume.id) || null;
++    return { candidates, selectedCandidate, page,
++      ...(changed ? { analyzing:false, batch: state.analyzing ? interrupted(state.batch) : undefined } : {}), generation: state.generation + Number(changed) };
+   }),
+ 
+   selectCandidate: candidate => set(state => ({ selectedCandidate: candidate
+     ? state.candidates.find(c => c.resume.id === candidate.resume.id) || candidate : null })),
+ 
+-  analyzeCandidate: async (candidate, jd, adapter, forceDetail = false) => {
++  analyzeCandidate: async (candidate, jd, adapter, forceDetail = false, token) => {
++    if (get().analyzing && token !== get().batch?.token) return;
++    if (get().candidates.some(c => c.request)) return;
+     const id = candidate.resume.id;
+-    if (get().candidates.find(c => c.resume.id === id)?.status === 'analyzing') return;
+-    set(state => updateCandidate(state, id, { status: 'analyzing', error: undefined }));
++    const matches = get().candidates.filter(c => c.resume.id === id);
++    const current = matches[0];
++    if (!current || current.request || current.status === 'sending') return;
++    const request = Symbol();
++    const version = jobVersion(jd);
++    const page = pageIdentity();
++    const valid = () => pageIdentity() === page && get().candidates.some(c => c.resume.id === id && c.request === request);
++    set(state => updateCandidate(state, id, { request, analysisFailed:false, phase: '读取中', status: 'analyzing', error: undefined }));
+     try {
+-      const resume = adapter?.loadResumeDetail ? await adapter.loadResumeDetail(candidate.resume) : candidate.resume;
++      if (matches.length !== 1 || !id) throw new Error('简历编号有歧义，请核对目标后重试');
++      if (adapter && !aiService.isReady()) throw new Error('请先在设置中填写 API Key');
++      const resume = adapter?.loadResumeDetail ? await adapter.loadResumeDetail(current.resume) : current.resume;
++      if (!valid()) return;
++      if (resume.id !== id || (adapter && !resume.selfEvaluation.trim() && !resume.skills.some(s => s.trim())
++        && !resume.workHistory.some(work => Object.values(work).some(value => String(value).trim())))) {
++        throw new Error('请在智联打开正确且完整的简历后重试');
++      }
++      if (current.detailResult && snapshot(current.resume) !== snapshot(resume)) {
++        set(state => updateCandidate(state, id, {detailResult: undefined}));
++      }
++      set(state => updateCandidate(state, id, {phase: '分析中'}));
+       const quickResult = quickMatch(resume, jd);
+-      const detailResult = forceDetail || quickResult.needDetail ? await detailedMatch(resume, jd) : undefined;
++      const detailResult = forceDetail || quickResult.needDetail ? await detailedMatch(resume, jd, valid) : undefined;
++      if (!valid()) return;
+       await storageService.init();
++      if (!valid()) return;
+       await storageService.saveResume(resume);
++      if (!valid()) return;
+       if (detailResult) await storageService.saveMatchResult(id, jd.id, detailResult);
+-      set(state => updateCandidate(state, id, { resume, quickResult, detailResult, jdId: jd.id, status: 'ready' }));
++      if (!valid()) return;
++      set(state => updateCandidate(state, id, { resume, listResume: current.listResume || current.resume,
++        quickResult, detailResult, jdId: jd.id, jobVersion: version, status: 'ready', phase: undefined, request: undefined }));
+     } catch (error) {
+-      set(state => updateCandidate(state, id, { status: 'error', error: error instanceof Error ? error.message : '分析失败' }));
++      if (!valid()) return;
++      const message = safeFailure(error);
++      const previous = get().candidates.find(c => c.request === request)?.detailResult;
++      set(state => updateCandidate(state, id, { status: 'error', analysisFailed:true, phase: undefined, request: undefined,
++        error: (previous ? '重新分析失败，保留上次结果。' : '分析失败。') + message }));
+     }
+   },
+ 
+-  analyzeAll: async (jd, adapter) => {
+-    if (get().analyzing) return;
+-    set({ analyzing: true });
+-    try {
+-      for (const candidate of get().candidates) {
+-        if (candidate.status === 'pending' || candidate.status === 'error' || candidate.jdId !== jd.id) {
+-          await get().analyzeCandidate(candidate, jd, adapter);
+-        }
+-      }
+-    } finally { set({ analyzing: false }); }
++  runBatch: async (ids, jd, adapter, retry = false) => {
++    const state = get();
++    if (state.analyzing || state.candidates.some(c => c.request) || !aiService.isReady()) return;
++    const allowed = eligible(state.candidates, jd);
++    const plan = [...new Set(ids)].filter(id => allowed.includes(id));
++    if (!plan.length) return;
++    const prior = retry && !state.batch?.stopped && state.batch?.failed.includes(plan[0]) ? state.batch : undefined;
++    const token = Symbol();
++    const batch: Batch = { token, ids: prior?.ids || plan, done: prior?.done || [],
++      failed: prior?.failed.filter(id => !plan.includes(id)) || [], started: prior?.started || 0, initial:state.candidates };
++    const page = pageIdentity();
++    set({analyzing:true,batch});
++    const active = () => get().batch?.token === token && get().analyzing;
++    for (const id of plan) {
++      if (!active()) return;
++      if (pageIdentity() !== page) { get().setCandidates([]); return; }
++      if (!prior) batch.started++;
++      const row = get().candidates.find(c => c.resume.id === id);
++      if (row) await get().analyzeCandidate(row, jd, adapter, true, token);
++      if (!active()) return;
++      if (pageIdentity() !== page) { get().setCandidates([]); return; }
++      const latest = get().candidates.find(c => c.resume.id === id);
++      if (latest && currentResult(latest, jd)) batch.done = [...batch.done, id];
++      else batch.failed = [...batch.failed, id];
++      set({batch:{...batch}});
++    }
++    if (active()) set({analyzing:false,batch:{...batch,initial:[]}});
+   },
+ 
+   sendGreeting: async (candidate, message) => {
+     const id = candidate.resume.id;
+     const current = get().candidates.find(c => c.resume.id === id);
+-    if (current?.status === 'sending' || current?.status === 'sent') return false;
+-    set(state => updateCandidate(state, id, { status: 'sending', error: undefined }));
++    if (!id || get().sendingIds.has(id) || get().candidates.filter(c => c.resume.id === id).length !== 1) return false;
++    if (get().analyzing || !current || current.contacted || current.request || current.status === 'sending' || current?.status === 'sent') return false;
++    set(state => ({...updateCandidate(state, id, { status: 'sending', error: undefined }),
++      sendingIds: new Set([...state.sendingIds,id]) }));
+     try {
+       const response = await chrome.runtime.sendMessage({ type: 'SEND_MESSAGE', payload: { resumeId: id, message } });
+       if (!response) throw new Error('消息发送无响应');
+       if (!response.success) throw new Error(response.error || '发送失败');
+-      set(state => updateCandidate(state, id, { status: 'sent' }));
++      set(state => ({...updateCandidate(state, id, { status: 'sent', contacted: true }),
++        contactedIds: new Set([...state.contactedIds, id]) }));
+       return true;
+     } catch (error) {
+       set(state => updateCandidate(state, id, { status: 'error', error: error instanceof Error ? error.message : '发送失败' }));
+       return false;
++    } finally {
++      set(state => ({sendingIds: new Set([...state.sendingIds].filter(value => value !== id))}));
+     }
+   },
+ }));
++
++// Invalidate synchronously so late completions cannot survive a switch away and back.
++useJDStore.subscribe((next, previous) => {
++  if (jobVersion(next.activeJD) === jobVersion(previous.activeJD)) return;
++  useCandidateStore.setState(state => {
++    const candidates = state.candidates.map(c => fresh(c.listResume || c.resume, c));
++    return { generation: state.generation + 1, analyzing:false, batch:state.analyzing ? interrupted(state.batch) : undefined, candidates, selectedCandidate: candidates.find(c => c.resume.id === state.selectedCandidate?.resume.id) || null };
++  });
++});
+diff --git a/src/types/resume.ts b/src/types/resume.ts
+index de2edee7..0e604951 100644
+--- a/src/types/resume.ts
++++ b/src/types/resume.ts
+@@ -14,6 +14,7 @@ export interface ResumeData {
+     education: string;
+     major: string;
+     school: string;
++    experienceKnown?: boolean;
+     experience: number;
+     location: string;
+     phone?: string;      // 脱敏后隐藏
+diff --git a/tests/integration/candidate-detail.test.tsx b/tests/integration/candidate-detail.test.tsx
+index 357a52ee..4fb762b9 100644
+--- a/tests/integration/candidate-detail.test.tsx
++++ b/tests/integration/candidate-detail.test.tsx
+@@ -2,7 +2,7 @@ import React from 'react';
+ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+ import CandidateDetail from '../../src/sidebar/CandidateDetail';
+-import { useCandidateStore } from '../../src/stores/candidates';
++import { jobVersion, useCandidateStore } from '../../src/stores/candidates';
+ import { aiService } from '../../src/services/ai-provider';
+ import { DEFAULT_SETTINGS } from '../../src/types/settings';
+ import { useSettingsStore } from '../../src/stores/settings';
+@@ -34,7 +34,7 @@ it('点击详细分析会读取完整简历，并在当前详情显示新结果'
+     return candidate && <CandidateDetail candidate={candidate} activeJD={jd} adapter={adapter} onBack={() => {}} />;
+   }
+   render(<Detail />);
+-  fireEvent.click(screen.getByRole('button', { name: '详细分析' }));
++  fireEvent.click(screen.getByRole('button', { name: 'AI 详细分析' }));
+ 
+   await waitFor(() => expect(screen.getByText('85')).toBeInTheDocument());
+   expect(useCandidateStore.getState().selectedCandidate?.resume.workHistory).toEqual(resume.workHistory);
+@@ -50,16 +50,16 @@ it('AI 请求失败时显示错误，并允许重新分析', async () => {
+     return candidate && <CandidateDetail candidate={candidate} activeJD={jd} adapter={adapter} onBack={() => {}} />;
+   }
+   render(<Detail />);
+-  fireEvent.click(screen.getByRole('button', { name: '详细分析' }));
++  fireEvent.click(screen.getByRole('button', { name: 'AI 详细分析' }));
+   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('API Key 无效'));
+-  expect(screen.getByRole('button', { name: '详细分析' })).toBeEnabled();
++  expect(screen.getByRole('button', { name: 'AI 详细分析' })).toBeEnabled();
+   expect(useCandidateStore.getState().selectedCandidate?.status).toBe('error');
+ });
+ 
+ 
+ it('详情遵循已保存的匹配阈值、标签和推荐理由显示配置', () => {
+   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, match: { ...DEFAULT_SETTINGS.match, defaultThreshold: 90 }, display: { ...DEFAULT_SETTINGS.display, showTags: false, showReason: false } } });
+-  const candidate = { resume, status: 'ready' as const, jdId: jd.id, detailResult: matchResult };
++  const candidate = { resume, status: 'ready' as const, jdId: jd.id, jobVersion: jobVersion(jd), detailResult: matchResult };
+   render(<CandidateDetail candidate={candidate} activeJD={jd} adapter={adapter} onBack={() => {}} />);
+   expect(screen.getByText('85').closest('.overall-score')).toHaveClass('medium');
+   expect(screen.queryByText('推荐理由')).not.toBeInTheDocument();
+diff --git a/tests/integration/content-script.test.tsx b/tests/integration/content-script.test.tsx
+index 7a3e458a..2e54e425 100644
+--- a/tests/integration/content-script.test.tsx
++++ b/tests/integration/content-script.test.tsx
+@@ -26,3 +26,12 @@ it('扩展按钮可切换侧边栏，重复初始化不会重复注册或挂载'
+   expect(screen.getByRole('heading', { name: '招聘助手' })).toBeInTheDocument();
+   expect(document.querySelectorAll('#recruitment-assistant-sidebar')).toHaveLength(1);
+ });
++
++it('restores the handle and saves only the new visibility preference', async () => {
++  vi.mocked(chrome.storage.local.get).mockResolvedValue({ sidebarCollapsed: true });
++  await act(async () => { stop = onExecute(); });
++  const handle = screen.getByRole('button', { name: '展开侧边栏' });
++  await act(async () => { handle.click(); });
++  expect(chrome.storage.local.set).toHaveBeenCalledWith({sidebarCollapsed:false});
++  expect(screen.getByRole('button', {name:'收起侧边栏'})).toBeVisible();
++});
+diff --git a/tests/integration/manual.test.ts b/tests/integration/manual.test.ts
+new file mode 100644
+index 00000000..beb2b41f
+--- /dev/null
++++ b/tests/integration/manual.test.ts
+@@ -0,0 +1,116 @@
++import { it, expect, beforeEach, vi } from 'vitest';
++import { aiService } from '../../src/services/ai-provider';
++import { useCandidateStore as people } from '../../src/stores/candidates';
++import { useJDStore as jobs } from '../../src/stores/jds';
++import { DEFAULT_SETTINGS } from '../../src/types/settings';
++import { jd, resume, matchResult } from '../fixtures';
++
++vi.mock('../../src/services/storage', () => ({ storageService: {
++  init: vi.fn(), saveResume: vi.fn(), saveMatchResult: vi.fn(),
++} }));
++const row = () => people.getState().candidates[0];
++const adapter = {
++  name: 'test', isTargetPage: () => true, extractListItems: () => [],
++  extractResumeDetail: () => resume, loadResumeDetail: vi.fn(async () => resume),
++  sendMessage: vi.fn(), checkLoginStatus: () => true,
++};
++const run = () => people.getState().analyzeCandidate(row(), jd, adapter, true);
++const chat = vi.mocked(chrome.runtime.sendMessage);
++beforeEach(() => {
++  vi.clearAllMocks();
++  aiService.setConfig({...DEFAULT_SETTINGS.ai,apiKey:'test'});
++  jobs.getState().setActiveJD(jd);
++  people.setState({contactedIds:new Set()});
++  people.getState().setCandidates([]);
++  people.getState().setCandidates([resume]);
++  chat.mockResolvedValue({success:true,content:JSON.stringify(matchResult)});
++});
++it('checks configuration before opening the platform', async () => {
++  aiService.setConfig(DEFAULT_SETTINGS.ai);
++  await run();
++  expect(adapter.loadResumeDetail).not.toHaveBeenCalled();
++  expect(row().error).toContain('设置');
++});
++it('rejects duplicate ids, wrong targets and empty bodies', async () => {
++  people.getState().setCandidates([resume,resume]);
++  await run();
++  expect(adapter.loadResumeDetail).not.toHaveBeenCalled();
++  people.getState().setCandidates([resume]);
++  adapter.loadResumeDetail.mockResolvedValueOnce({...resume,id:'other'});
++  await run();
++  adapter.loadResumeDetail.mockResolvedValueOnce({...resume,workHistory:[],skills:[],selfEvaluation:' '});
++  await run();
++  expect(chat).not.toHaveBeenCalled();
++});
++it('keeps contact and the last valid score when reanalysis fails', async () => {
++  await people.getState().sendGreeting(row(),'test');
++  chat.mockClear();
++  await Promise.all([run(),run()]);
++  expect(chat).toHaveBeenCalledTimes(1);
++  chat.mockResolvedValueOnce({success:true,content:JSON.stringify({...matchResult,score:101})});
++  await run();
++  expect(row().detailResult?.score).toBe(85);
++  expect(row().error).toContain('失败');
++  expect(await people.getState().sendGreeting(row(),'test')).toBe(false);
++  expect(chat).toHaveBeenCalledTimes(2);
++});
++it('discards a delayed response after an edit or a job change', async () => {
++  let release!: () => void;
++  chat.mockImplementationOnce(() => new Promise(resolve => {
++    release = () => resolve({success:true,content:JSON.stringify(matchResult)});
++  }));
++  const pending = run();
++  await vi.waitFor(() => expect(chat).toHaveBeenCalled());
++  jobs.getState().setActiveJD({...jd,requirements:{...jd.requirements,experience:15}});
++  release();
++  await pending;
++  expect(row().detailResult).toBeUndefined();
++  expect(row().status).not.toBe('analyzing');
++});
++it('invalidates a result on changed list information but not a redraw', async () => {
++  await run();
++  people.getState().setCandidates([{...resume,extractedAt:new Date()}]);
++  expect(row().detailResult?.score).toBe(85);
++  people.getState().setCandidates([{...resume,basic:{...resume.basic,experience:12}}]);
++  expect(row().detailResult).toBeUndefined();
++});
++
++it('selects three of thirty once and retries only the failure',async()=>{
++  people.getState().setCandidates(Array.from({length:30},(_,i)=>({...resume,id:String(i),skills:[],basic:{...resume.basic,experience:0,education:'初中'}})));
++  const read=vi.fn(async (target:typeof resume)=>target);
++  const source={...adapter,loadResumeDetail:read};
++  chat.mockResolvedValueOnce({success:true,content:JSON.stringify(matchResult)})
++    .mockResolvedValueOnce({success:false,error:'sensitive test@example.com'});
++  const start=()=>people.getState().runBatch(['2','5','2','19'],jd,source);
++  await Promise.all([start(),start()]);
++  expect(read.mock.calls.map(([r])=>r.id)).toEqual(['2','5','19']);
++  expect(people.getState().batch?.failed).toEqual(['5']);
++  expect(people.getState().candidates[5].error).not.toContain('@');
++  await people.getState().runBatch(['5'],jd,source,true);
++  expect(chat).toHaveBeenCalledTimes(4);
++  expect(people.getState().batch?.done).toHaveLength(3);
++  expect(people.getState().batch?.failed).toEqual([]);
++});
++it('stops on navigation before AI',async()=>{
++  people.getState().setCandidates([resume,{...resume,id:'next'}]);
++  const source={...adapter,loadResumeDetail:vi.fn(async()=>{
++    people.getState().setCandidates([resume],'other-page');
++    return resume;
++  })};
++  await people.getState().runBatch([resume.id,'next'],jd,source);
++  expect(source.loadResumeDetail).toHaveBeenCalledTimes(1);
++  expect(chat).not.toHaveBeenCalled();
++  expect(people.getState().batch?.stopped).toBe(true);
++});
++
++it('blocks a second contact while a first request spans navigation',async()=>{
++  let complete!: () => void;
++  chat.mockImplementationOnce(() => new Promise(resolve => {complete=()=>resolve({success:true});}));
++  const pending=people.getState().sendGreeting(row(),'test');
++  people.getState().setCandidates([],'page2');
++  people.getState().setCandidates([resume]);
++  expect(await people.getState().sendGreeting(row(),'test')).toBe(false);
++  complete();
++  await pending;
++  expect(chat).toHaveBeenCalledTimes(1);
++});
+diff --git a/tests/integration/order.test.ts b/tests/integration/order.test.ts
+new file mode 100644
+index 00000000..e5e548a2
+--- /dev/null
++++ b/tests/integration/order.test.ts
+@@ -0,0 +1,16 @@
++import { expect, it } from 'vitest';
++import { jobVersion, type Candidate } from '../../src/stores/candidates';
++import { priorityOrder } from '../../src/sidebar/screening';
++import { jd, matchResult, resume } from '../fixtures';
++
++it('groups stably at the live threshold and leaves source order intact', () => {
++  const rows: Candidate[] = [64,70,undefined,undefined,85,69].map((score,i) => ({
++    resume:{...resume,id:String(i),basic:{...resume.basic,experienceKnown:i!==3}},
++    jdId:jd.id,jobVersion:jobVersion(jd),status:'ready',
++    detailResult:score ? {...matchResult,score} : undefined,
++  }));
++  const ids = (list:Candidate[])=>list.map(c=>c.resume.id).join('');
++  expect(ids(priorityOrder(rows,jd,70))).toBe('142305');
++  expect(ids(priorityOrder(rows,jd,80))).toBe('423015');
++  expect(ids(rows)).toBe('012345');
++});
+diff --git a/tests/integration/screening.test.tsx b/tests/integration/screening.test.tsx
+new file mode 100644
+index 00000000..16ea3182
+--- /dev/null
++++ b/tests/integration/screening.test.tsx
+@@ -0,0 +1,40 @@
++import React from 'react';
++import { expect, it, vi } from 'vitest';
++import { render, fireEvent, screen } from '@testing-library/react';
++import CandidateList from '../../src/sidebar/CandidateList';
++import { ZhilianAdapter } from '../../src/content/platforms/zhilian';
++import { screenResume } from '../../src/sidebar/screening';
++import { resume, jd } from '../fixtures';
++
++it('preserves 30 rows and distinguishes missing years from zero without opening resumes', () => {
++  document.body.innerHTML = '<div class="resume-list">' + Array.from({length:30}, (_, i) =>
++    '<div class="resume-item" data-id="'+i+'"><b class="name">人员'+i+'</b><i class="education">本科</i><i class="experience">'+(['','0年','5年'][i] ?? '3年')+'</i></div>').join('') + '</div>';
++  const adapter = new ZhilianAdapter();
++  const load = vi.spyOn(adapter, 'loadResumeDetail');
++  const send = vi.spyOn(adapter, 'sendMessage');
++  const candidates = adapter.extractListItems().map(({basicInfo}) => ({resume:basicInfo,status:'pending' as const}));
++  const props = { candidates, adapter, onSelect:vi.fn() };
++  const view = render(<CandidateList {...props} activeJD={null}/>);
++  expect(screen.queryByText('初筛')).toBeNull();
++  view.rerender(<CandidateList {...props} activeJD={{...jd,requirements:{...jd.requirements,experience:4}}}/>);
++  const rows = screen.getAllByRole('button', { name: /人员/ });
++  expect(rows).toHaveLength(30);
++  expect(rows[0]).toHaveTextContent('年限未知');
++  expect(rows[1]).toHaveTextContent('0 年');
++  expect(rows[1]).toHaveTextContent('少于要求的 4 年');
++  expect(rows[2]).toHaveTextContent('均符合要求');
++  expect(rows[2]).toHaveTextContent('React');
++  fireEvent.click(rows[2]);
++  expect(props.onSelect).toHaveBeenCalledWith(candidates[2], candidates.map(c=>c.resume.id));
++  expect(load).not.toHaveBeenCalled();
++  expect(send).not.toHaveBeenCalled();
++});
++
++it('does not infer a mismatch from unrecognized education or missing experience', () => {
++  const partial = {...resume, basic:{...resume.basic,education:'未提供',experienceKnown:false}, skills:[]};
++  const result = screenResume(partial, jd);
++  expect(result.reason).toBe('已读资料不足以判断');
++  expect(result.check).toContain('学历、工作年限');
++  expect(screenResume(partial, {...jd,requirements:{...jd.requirements,experience:0,education:'不限'}}).reason)
++    .toBe('当前岗位未设置初筛条件');
++});
+diff --git a/tests/integration/sidebar-flow.test.tsx b/tests/integration/sidebar-flow.test.tsx
+new file mode 100644
+index 00000000..22f87eb4
+--- /dev/null
++++ b/tests/integration/sidebar-flow.test.tsx
+@@ -0,0 +1,51 @@
++import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
++import { afterEach, expect, it, vi } from 'vitest';
++import Sidebar from '../../src/sidebar';
++import { useJDStore } from '../../src/stores/jds';
++import { DEFAULT_SETTINGS } from '../../src/types/settings';
++import { jd, matchResult, resume } from '../fixtures';
++
++vi.mock('../../src/services/storage', () => ({ storageService: {
++  init:vi.fn(),getAllJDs:vi.fn(async()=>[jd]),saveResume:vi.fn(),saveMatchResult:vi.fn()
++} }));
++afterEach(cleanup);
++
++it('reviews four candidates in frozen priority order and returns with focus and selection',async()=>{
++  const job={...jd,requirements:{...jd.requirements,experience:4}};
++  useJDStore.setState({jds:[job],activeJD:job});
++  const rows=['孟晓','林安','陈言','许宁'].map((name,i)=>({...resume,id:String(i),
++    basic:{...resume.basic,name,experience:[3,5,4,0][i],experienceKnown:i!==3},skills:[],workHistory:[],selfEvaluation:''}));
++  const read=vi.fn(async (r:typeof resume)=>({...r,workHistory:resume.workHistory}));
++  const adapter={name:'mock',extractListItems:()=>rows.map(basicInfo=>({element:document.body,basicInfo})),
++    isTargetPage:()=>true,extractResumeDetail:()=>resume,loadResumeDetail:read,sendMessage:vi.fn(),checkLoginStatus:()=>true};
++  vi.mocked(chrome.storage.local.get).mockResolvedValue({settings:{...DEFAULT_SETTINGS,ai:{...DEFAULT_SETTINGS.ai,apiKey:'key'}}});
++  const chat=vi.mocked(chrome.runtime.sendMessage);
++  chat.mockClear();
++  for (const score of [64,86]) chat.mockResolvedValueOnce({success:true,content:JSON.stringify({
++    ...matchResult,score,workMatch:{...matchResult.workMatch,highlights:[score===86?'开发招聘系统':'未经证实的模型描述']}})});
++  await act(async()=>{render(<Sidebar adapter={adapter}/>);});
++  const click=(name:string|RegExp)=>fireEvent.click(screen.getByRole('button',{name}));
++  const check=(name:string)=>fireEvent.click(screen.getByRole('checkbox',{name:'选择'+name}));
++  check('孟晓');check('林安');
++  expect(read).not.toHaveBeenCalled();
++  click('AI 分析已选 2 人');
++  await waitFor(()=>expect(screen.getByText('AI 86')).toBeVisible());
++  check('陈言');
++  click('优先看');
++  expect(screen.getAllByRole('button',{name:/孟晓|林安|陈言|许宁/}).map(b=>b.dataset.id)).toEqual(['1','2','3','0']);
++  click(/林安/);
++  expect(screen.getByText('简历原文 · 工作经历')).toBeVisible();
++  expect(screen.getByRole('button',{name:'上一位'})).toBeDisabled();
++  click('下一位');
++  click('收起侧边栏');click('展开侧边栏');
++  expect(screen.getByText('第 2 / 4 人')).toBeVisible();
++  click('下一位');click('下一位');
++  expect(screen.getByText('请在智联原简历核实')).toBeVisible();
++  expect(screen.getByRole('button',{name:'下一位'})).toBeDisabled();
++  click('返回列表');
++  expect(screen.getByRole('button',{name:/孟晓/})).toHaveFocus();
++  expect(screen.getByRole('checkbox',{name:'选择陈言'})).toBeChecked();
++  expect(read.mock.calls.map(([row])=>row.id)).toEqual(['0','1']);
++  expect(chat).toHaveBeenCalledTimes(2);
++  expect(adapter.sendMessage).not.toHaveBeenCalled();
++});
+diff --git a/tests/integration/zhilian-workflow.test.ts b/tests/integration/zhilian-workflow.test.ts
+index 613b6171..73b545a9 100644
+--- a/tests/integration/zhilian-workflow.test.ts
++++ b/tests/integration/zhilian-workflow.test.ts
+@@ -29,3 +29,20 @@ it('读取所选候选人的详情，并向该候选人发送招呼', async () =
+   expect(await adapter.sendMessage('您好李四', selected.id)).toBe(true);
+   expect(clicked).toEqual(['two']);
+ });
++
++it('does not accept an old same-name overlay merely because the URL changed', async () => {
++  const original = location.href;
++  vi.useFakeTimers();
++  try {
++    history.replaceState(null,'','?resumeNumber=two');
++    document.body.innerHTML = '<div class="resume-item" data-resume-id="one"><span class="name">同名</span></div><div class="resume-item" data-resume-id="two"><span class="name">同名</span></div><div class="resume-detail"><div class="basic-info"><span class="name">同名</span></div></div>';
++    const adapter = new ZhilianAdapter();
++    const second = adapter.extractListItems()[1].basicInfo;
++    const pending = expect(adapter.loadResumeDetail(second)).rejects.toThrow('无法确认');
++    await vi.advanceTimersByTimeAsync(5100);
++    await pending;
++  } finally {
++    history.replaceState(null,'',original);
++    vi.useRealTimers();
++  }
++});
+diff --git a/tests/stores/index.test.ts b/tests/stores/index.test.ts
+index 0ac007bb..2294f71a 100644
+--- a/tests/stores/index.test.ts
++++ b/tests/stores/index.test.ts
+@@ -194,6 +194,7 @@ describe('useCandidateStore', () => {
+ 
+   beforeEach(() => {
+     useCandidateStore.setState({
++      contactedIds: new Set(),
+       candidates: [],
+       selectedCandidate: null,
+       analyzing: false,

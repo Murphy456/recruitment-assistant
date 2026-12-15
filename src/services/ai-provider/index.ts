@@ -54,7 +54,7 @@ export class OpenAICompatibleProvider implements AIProvider {
   }
 
   isConfigured(): boolean {
-    return !!this.config.apiKey;
+    return !!this.config.apiKey?.trim();
   }
 
   async chat(messages: ChatMessage[]): Promise<string> {

@@ -14,7 +14,7 @@ interface JDManagerProps {
 const JDManager: React.FC<JDManagerProps> = ({ onBack }) => {
   const { jds, activeJD, createJD, updateJD, deleteJD, setActiveJD } = useJDStore();
   const [editingJD, setEditingJD] = useState<JDProfile | null>(null);
-  const [isCreating, setIsCreating] = useState(false);
+  const [isCreating, setIsCreating] = useState(jds.length === 0);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
 
   const handleCreate = () => {

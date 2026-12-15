@@ -1,15 +1,20 @@
+import { evidence } from './evidence';
+import { screenResume } from './screening';
 /**
  * 候选人详情组件
  */
 
-import React, { useState } from 'react';
-import { Candidate, useCandidateStore } from '../stores/candidates';
+import React from 'react';
+import { Candidate, currentResult, useCandidateStore } from '../stores/candidates';
 import { JDProfile } from '../types/jd';
 import { PlatformAdapter } from '../types/platform';
 import { renderMessageTemplate } from '../utils/template';
 import { useSettingsStore } from '../stores/settings';
 
 interface CandidateDetailProps {
+  position?: number;
+  total?: number;
+  onMove?: (step: number) => void;
   candidate: Candidate;
   activeJD: JDProfile | null;
   onBack: () => void;
@@ -17,20 +22,18 @@ interface CandidateDetailProps {
 }
 
 const CandidateDetail: React.FC<CandidateDetailProps> = ({
-  candidate,
+  position = 0, total = 1, onMove, candidate,
   activeJD,
   onBack,
   adapter,
 }) => {
-  const [analyzing, setAnalyzing] = useState(false);
+  const analyzing = candidate.status === 'analyzing';
   const settings = useSettingsStore(state => state.settings);
-  const { analyzeCandidate, sendGreeting } = useCandidateStore();
+  const { analyzeCandidate, sendGreeting, analyzing: batchBusy, candidates } = useCandidateStore();
 
   const handleAnalyze = async () => {
     if (!activeJD) return;
-    setAnalyzing(true);
     await analyzeCandidate(candidate, activeJD, adapter, true);
-    setAnalyzing(false);
   };
 
   const handleSendGreeting = async () => {
@@ -56,70 +59,77 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
     return 'low';
   };
 
-  const detailResult = candidate.jdId === activeJD?.id ? candidate.detailResult : undefined;
-  const result = candidate.jdId === activeJD?.id ? candidate.detailResult || candidate.quickResult : undefined;
+  const detailResult = currentResult(candidate, activeJD);
+  const quote = detailResult && evidence(candidate.resume, detailResult);
+  const reason = detailResult?.workMatch.highlights.find(value => value.trim())
+    || Object.values(detailResult?.hardConditions || {}).find(condition => condition.reason.trim())?.reason;
+  const local = activeJD && !detailResult && screenResume(candidate.resume, activeJD);
 
   return (
+    <>
     <div className="candidate-detail">
       <div className="detail-header">
         <button className="back-btn" onClick={onBack}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          返回
+          返回列表
         </button>
+        <span>第 {position+1} / {total} 人</span>
       </div>
 
       {/* 基本信息 */}
       <div className="detail-section">
         <h3>{candidate.resume.basic.name}</h3>
         <div className="basic-info">
-          <span>{candidate.resume.basic.age}岁</span>
+          {candidate.resume.basic.age > 0 && <span>{candidate.resume.basic.age}岁</span>}
           <span>{candidate.resume.basic.gender}</span>
           <span>{candidate.resume.basic.education}</span>
-          <span>{candidate.resume.basic.experience}年经验</span>
+          <span>{candidate.resume.basic.experienceKnown === false ? '年限未知' : candidate.resume.basic.experience + '年经验'}</span>
         </div>
         <div className="school-info">
-          {candidate.resume.basic.school} · {candidate.resume.basic.major}
+          {[candidate.resume.basic.school, candidate.resume.basic.major].filter(Boolean).join(' · ')}
         </div>
       </div>
 
-      {/* 匹配结果 */}
+      {local && <section className="detail-section">
+        <h4>初筛</h4>
+        <p>依据 {local.reason}</p>
+        <p>待核实 {local.check}</p>
+      </section>}
       {activeJD && (
         <div className="detail-section">
           <div className="section-header">
             <h4>匹配分析</h4>
-            {!detailResult && (
-              <button
-                className="ra-btn ra-btn-secondary"
-                onClick={handleAnalyze}
-                disabled={analyzing}
-              >
-                {analyzing ? (
-                  <>
-                    <span className="ra-loading" style={{ marginRight: '6px' }}></span>
-                    分析中
-                  </>
-                ) : (
-                  <>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
-                      <circle cx="11" cy="11" r="8"></circle>
-                      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                    </svg>
-                    详细分析
-                  </>
-                )}
-              </button>
-            )}
+            <button className="ra-btn ra-btn-secondary" onClick={handleAnalyze}
+              disabled={batchBusy || candidates.some(c=>c.request) || analyzing || candidate.status === 'sending'}>
+              {analyzing ? '分析中' : detailResult ? '重新分析' : 'AI 详细分析'}
+            </button>
           </div>
 
-          {result ? (
+          {detailResult ? (
             <div className="match-result">
-              <div className={`overall-score ${getScoreClass(result.score)}`}>
-                <span className="score">{result.score}</span>
-                <span className="label">匹配度</span>
+              <div className={`overall-score ${getScoreClass(detailResult.score)}`}>
+                <span className="score">{detailResult.score}</span>
+                <span className="label">AI 匹配度</span>
               </div>
 
+              <h4>匹配依据</h4>
+              <p>{(settings.display.showReason ? reason : quote?.text) || '暂无可核实依据'}</p>
+              {quote ? <blockquote className="ra-quote">
+                <strong>简历原文 · {quote.section}</strong><p>“{quote.text}”</p>
+              </blockquote> : <p>请在智联原简历核实</p>}
+              <h4 className="ra-question">待核实</h4>
+              <p>{detailResult.concerns[0] || detailResult.workMatch.gaps[0] || '请核对项目职责与贡献'}</p>
+              {detailResult.interviewQuestions[0] && <><h4>建议追问</h4><p>{detailResult.interviewQuestions[0]}</p></>}
+              <details>
+                <summary>查看完整分析</summary>
+                {settings.display.showReason && <>
+                  {Object.values(detailResult.hardConditions).map((item,i)=><p key={i}>{item.reason}</p>)}
+                  {detailResult.workMatch.highlights.map((item,i)=><p key={i}>{item}</p>)}
+                </>}
+                {detailResult.workMatch.gaps.map((item,i)=><p key={i}>{item}</p>)}
+                {detailResult.interviewQuestions.slice(1).map((item,i)=><p key={i}>{item}</p>)}
               {detailResult && (
                 <>
                   {/* 标签 */}
@@ -174,16 +184,10 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
                   </div>
                 </>
               )}
+              </details>
             </div>
           ) : (
-            <div className="no-result">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--ra-text-faint)', marginBottom: '8px' }}>
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="8" x2="12" y2="12"></line>
-                <line x1="12" y1="16" x2="12.01" y2="16"></line>
-              </svg>
-              <p>请选择职位画像并进行分析</p>
-            </div>
+            <p>仅在点击分析后读取简历</p>
           )}
         </div>
       )}
@@ -194,9 +198,9 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
         <button
           className="ra-btn ra-btn-primary"
           onClick={handleSendGreeting}
-          disabled={!activeJD || candidate.status === 'sent' || candidate.status === 'sending' || candidate.status === 'analyzing'}
+          disabled={batchBusy || !activeJD || (candidate.contacted || candidate.status === 'sent') || candidate.status === 'sending' || candidate.status === 'analyzing'}
         >
-          {candidate.status === 'sent' ? (
+          {(candidate.contacted || candidate.status === 'sent') ? (
             <>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
                 <polyline points="20 6 9 17 4 12"></polyline>
@@ -215,6 +219,11 @@ const CandidateDetail: React.FC<CandidateDetailProps> = ({
         </button>
       </div>
     </div>
+    <footer className="ra-foot ra-actions">
+      <button disabled={position <= 0} onClick={() => onMove?.(-1)}>上一位</button>
+      <button className="ra-primary" disabled={position >= total - 1} onClick={() => onMove?.(1)}>下一位</button>
+    </footer>
+    </>
   );
 };
 

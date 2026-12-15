@@ -194,6 +194,7 @@ describe('useCandidateStore', () => {
 
   beforeEach(() => {
     useCandidateStore.setState({
+      contactedIds: new Set(),
       candidates: [],
       selectedCandidate: null,
       analyzing: false,

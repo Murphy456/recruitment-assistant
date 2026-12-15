@@ -6,11 +6,11 @@
 /* ========================================
    CSS 变量系统 - 支持亮/暗主题
    ======================================== */
-:root {
-  /* 主色调 - 紫色系 */
-  --ra-accent-h: 258;
+#recruitment-assistant-sidebar {
+  /* 主色调 - 深青绿 */
+  --ra-accent-h: 172;
   --ra-accent-s: 88%;
-  --ra-accent-l: 66%;
+  --ra-accent-l: 22%;
 
   /* 功能色 */
   --ra-success-h: 144;
@@ -48,7 +48,7 @@
 
 /* 亮色主题 */
 @media (prefers-color-scheme: light) {
-  :root {
+  #recruitment-assistant-sidebar {
     --ra-accent: hsl(var(--ra-accent-h), var(--ra-accent-s), var(--ra-accent-l));
     --ra-accent-hover: hsl(calc(var(--ra-accent-h) - 3), calc(var(--ra-accent-s) * 1.02), calc(var(--ra-accent-l) * 1.15));
     --ra-accent-light: hsla(var(--ra-accent-h), var(--ra-accent-s), var(--ra-accent-l), 0.1);
@@ -86,7 +86,7 @@
 
 /* 暗色主题 */
 @media (prefers-color-scheme: dark) {
-  :root {
+  #recruitment-assistant-sidebar {
     --ra-accent: hsl(var(--ra-accent-h), var(--ra-accent-s), calc(var(--ra-accent-l) * 1.15));
     --ra-accent-hover: hsl(calc(var(--ra-accent-h) - 5), calc(var(--ra-accent-s) * 1.05), calc(var(--ra-accent-l) * 1.29));
     --ra-accent-light: hsla(var(--ra-accent-h), var(--ra-accent-s), var(--ra-accent-l), 0.15);
@@ -125,7 +125,7 @@
 /* ========================================
    基础重置
    ======================================== */
-* {
+#recruitment-assistant-sidebar * {
   box-sizing: border-box;
 }
 
@@ -136,7 +136,8 @@
   position: fixed;
   top: 0;
   right: 0;
-  width: 360px;
+  width: 320px;
+  max-width: 100vw;
   height: 100vh;
   z-index: 999999;
   background: var(--ra-bg-primary);
@@ -151,13 +152,18 @@
 }
 
 #recruitment-assistant-sidebar.collapsed {
-  width: 48px;
+  width: 28px;
+  height: 48px;
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 /* 折叠状态 */
-.collapsed-sidebar {
-  width: 48px;
-  height: 100vh;
+#recruitment-assistant-sidebar .collapsed-sidebar {
+  width: 28px;
+  height: 48px;
+  padding: 0;
+  border: 0;
   background: var(--ra-accent);
   display: flex;
   align-items: center;
@@ -166,11 +172,11 @@
   transition: background var(--ra-duration-fast) ease;
 }
 
-.collapsed-sidebar:hover {
+#recruitment-assistant-sidebar .collapsed-sidebar:hover {
   background: var(--ra-accent-hover);
 }
 
-.collapsed-sidebar span {
+#recruitment-assistant-sidebar .collapsed-sidebar span {
   writing-mode: vertical-rl;
   color: white;
   font-size: var(--ra-font-ui-small);
@@ -180,7 +186,7 @@
 /* ========================================
    侧边栏头部
    ======================================== */
-.sidebar-header {
+#recruitment-assistant-sidebar .sidebar-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -189,20 +195,20 @@
   border-bottom: 1px solid var(--ra-border);
 }
 
-.sidebar-header .header-title h1 {
+#recruitment-assistant-sidebar .sidebar-header .header-title h1 {
   font-size: var(--ra-font-ui-large);
   font-weight: 600;
   margin: 0;
   color: var(--ra-text-primary);
 }
 
-.sidebar-header .header-actions {
+#recruitment-assistant-sidebar .sidebar-header .header-actions {
   display: flex;
   gap: 4px;
 }
 
 /* 图标按钮 */
-.icon-btn {
+#recruitment-assistant-sidebar .icon-btn {
   width: var(--ra-clickable-icon-size);
   height: var(--ra-clickable-icon-size);
   border: none;
@@ -218,33 +224,33 @@
   opacity: 0.85;
 }
 
-.icon-btn:hover {
+#recruitment-assistant-sidebar .icon-btn:hover {
   background: var(--ra-interactive-hover);
   color: var(--ra-text-primary);
   opacity: 1;
 }
 
-.icon-btn:active {
+#recruitment-assistant-sidebar .icon-btn:active {
   transform: scale(0.95);
 }
 
 /* ========================================
    JD 选择器
    ======================================== */
-.jd-selector {
+#recruitment-assistant-sidebar .jd-selector {
   padding: 12px 16px;
   background: var(--ra-bg-primary);
   border-bottom: 1px solid var(--ra-border);
 }
 
-.jd-selector-header {
+#recruitment-assistant-sidebar .jd-selector-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
 }
 
-.jd-selector-header label {
+#recruitment-assistant-sidebar .jd-selector-header label {
   font-size: var(--ra-font-ui-smaller);
   color: var(--ra-text-muted);
   font-weight: 500;
@@ -252,7 +258,7 @@
   letter-spacing: 0.05em;
 }
 
-.jd-selector-header .manage-btn {
+#recruitment-assistant-sidebar .jd-selector-header .manage-btn {
   padding: 4px 10px;
   border: none;
   border-radius: var(--ra-radius-s);
@@ -264,12 +270,12 @@
   transition: var(--ra-transition);
 }
 
-.jd-selector-header .manage-btn:hover {
+#recruitment-assistant-sidebar .jd-selector-header .manage-btn:hover {
   background: var(--ra-accent);
   color: white;
 }
 
-.jd-selector select {
+#recruitment-assistant-sidebar .jd-selector select {
   width: 100%;
   padding: 8px 12px;
   border: 1px solid var(--ra-border);
@@ -286,11 +292,11 @@
   background-size: 16px;
 }
 
-.jd-selector select:hover {
+#recruitment-assistant-sidebar .jd-selector select:hover {
   border-color: var(--ra-border-hover);
 }
 
-.jd-selector select:focus {
+#recruitment-assistant-sidebar .jd-selector select:focus {
   outline: none;
   border-color: var(--ra-border-focus);
   box-shadow: 0 0 0 2px var(--ra-accent-light);
@@ -299,20 +305,20 @@
 /* ========================================
    JD 管理器
    ======================================== */
-.jd-manager {
+#recruitment-assistant-sidebar .jd-manager {
   flex: 1;
   overflow-y: auto;
   padding: 16px;
 }
 
-.jd-manager-header {
+#recruitment-assistant-sidebar .jd-manager-header {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-bottom: 16px;
 }
 
-.jd-manager-header h3 {
+#recruitment-assistant-sidebar .jd-manager-header h3 {
   flex: 1;
   font-size: var(--ra-font-ui-large);
   font-weight: 600;
@@ -320,7 +326,7 @@
   margin: 0;
 }
 
-.jd-manager-header .back-btn {
+#recruitment-assistant-sidebar .jd-manager-header .back-btn {
   padding: 6px 12px;
   border: none;
   border-radius: var(--ra-radius-s);
@@ -331,12 +337,12 @@
   transition: var(--ra-transition);
 }
 
-.jd-manager-header .back-btn:hover {
+#recruitment-assistant-sidebar .jd-manager-header .back-btn:hover {
   background: var(--ra-bg-tertiary);
   color: var(--ra-text-primary);
 }
 
-.jd-manager-header .add-btn {
+#recruitment-assistant-sidebar .jd-manager-header .add-btn {
   padding: 6px 12px;
   border: none;
   border-radius: var(--ra-radius-s);
@@ -348,17 +354,17 @@
   transition: var(--ra-transition);
 }
 
-.jd-manager-header .add-btn:hover {
+#recruitment-assistant-sidebar .jd-manager-header .add-btn:hover {
   background: var(--ra-accent-hover);
 }
 
-.jd-list {
+#recruitment-assistant-sidebar .jd-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.jd-card {
+#recruitment-assistant-sidebar .jd-card {
   background: var(--ra-bg-primary);
   border: 1px solid var(--ra-border);
   border-radius: var(--ra-radius-m);
@@ -366,30 +372,30 @@
   transition: var(--ra-transition);
 }
 
-.jd-card:hover {
+#recruitment-assistant-sidebar .jd-card:hover {
   border-color: var(--ra-border-hover);
   box-shadow: var(--ra-shadow-s);
 }
 
-.jd-card.active {
+#recruitment-assistant-sidebar .jd-card.active {
   border-color: var(--ra-accent);
   background: var(--ra-accent-light);
 }
 
-.jd-card-header {
+#recruitment-assistant-sidebar .jd-card-header {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
 }
 
-.jd-card-header .jd-name {
+#recruitment-assistant-sidebar .jd-card-header .jd-name {
   font-size: var(--ra-font-ui-medium);
   font-weight: 600;
   color: var(--ra-text-primary);
 }
 
-.jd-card-header .active-badge {
+#recruitment-assistant-sidebar .jd-card-header .active-badge {
   padding: 2px 8px;
   border-radius: 4px;
   background: var(--ra-accent);
@@ -398,7 +404,7 @@
   font-weight: 500;
 }
 
-.jd-card-info {
+#recruitment-assistant-sidebar .jd-card-info {
   display: flex;
   gap: 16px;
   font-size: var(--ra-font-ui-smaller);
@@ -406,12 +412,12 @@
   margin-bottom: 12px;
 }
 
-.jd-card-actions {
+#recruitment-assistant-sidebar .jd-card-actions {
   display: flex;
   gap: 6px;
 }
 
-.jd-card-actions button {
+#recruitment-assistant-sidebar .jd-card-actions button {
   padding: 5px 10px;
   border: none;
   border-radius: var(--ra-radius-s);
@@ -421,53 +427,53 @@
   transition: var(--ra-transition);
 }
 
-.jd-card-actions .select-btn {
+#recruitment-assistant-sidebar .jd-card-actions .select-btn {
   background: var(--ra-accent);
   color: white;
 }
 
-.jd-card-actions .select-btn:hover {
+#recruitment-assistant-sidebar .jd-card-actions .select-btn:hover {
   background: var(--ra-accent-hover);
 }
 
-.jd-card-actions .edit-btn {
+#recruitment-assistant-sidebar .jd-card-actions .edit-btn {
   background: var(--ra-bg-secondary);
   color: var(--ra-text-primary);
 }
 
-.jd-card-actions .edit-btn:hover {
+#recruitment-assistant-sidebar .jd-card-actions .edit-btn:hover {
   background: var(--ra-bg-tertiary);
 }
 
-.jd-card-actions .delete-btn {
+#recruitment-assistant-sidebar .jd-card-actions .delete-btn {
   background: var(--ra-error-light);
   color: var(--ra-error);
 }
 
-.jd-card-actions .delete-btn:hover {
+#recruitment-assistant-sidebar .jd-card-actions .delete-btn:hover {
   background: var(--ra-error);
   color: white;
 }
 
-.delete-confirm {
+#recruitment-assistant-sidebar .delete-confirm {
   margin-top: 12px;
   padding: 12px;
   background: var(--ra-error-light);
   border-radius: var(--ra-radius-s);
 }
 
-.delete-confirm p {
+#recruitment-assistant-sidebar .delete-confirm p {
   font-size: var(--ra-font-ui-smaller);
   color: var(--ra-error);
   margin: 0 0 10px 0;
 }
 
-.delete-confirm .confirm-actions {
+#recruitment-assistant-sidebar .delete-confirm .confirm-actions {
   display: flex;
   gap: 6px;
 }
 
-.delete-confirm .confirm-actions button {
+#recruitment-assistant-sidebar .delete-confirm .confirm-actions button {
   padding: 5px 10px;
   border: none;
   border-radius: var(--ra-radius-s);
@@ -475,35 +481,35 @@
   cursor: pointer;
 }
 
-.empty-state {
+#recruitment-assistant-sidebar .empty-state {
   text-align: center;
   padding: 32px 16px;
   color: var(--ra-text-muted);
 }
 
-.empty-state .hint {
+#recruitment-assistant-sidebar .empty-state .hint {
   font-size: var(--ra-font-ui-smaller);
   margin-top: 8px;
   color: var(--ra-text-faint);
 }
 
 /* JD 编辑器 */
-.jd-editor {
+#recruitment-assistant-sidebar .jd-editor {
   background: var(--ra-bg-primary);
   border-radius: var(--ra-radius-m);
   padding: 16px;
   border: 1px solid var(--ra-border);
 }
 
-.jd-editor .form-group {
+#recruitment-assistant-sidebar .jd-editor .form-group {
   margin-bottom: 14px;
 }
 
-.jd-editor .form-group:last-child {
+#recruitment-assistant-sidebar .jd-editor .form-group:last-child {
   margin-bottom: 0;
 }
 
-.jd-editor .form-group label {
+#recruitment-assistant-sidebar .jd-editor .form-group label {
   display: block;
   font-size: var(--ra-font-ui-smaller);
   font-weight: 500;
@@ -511,9 +517,9 @@
   margin-bottom: 6px;
 }
 
-.jd-editor .form-group input,
-.jd-editor .form-group select,
-.jd-editor .form-group textarea {
+#recruitment-assistant-sidebar .jd-editor .form-group input,
+#recruitment-assistant-sidebar .jd-editor .form-group select,
+#recruitment-assistant-sidebar .jd-editor .form-group textarea {
   width: 100%;
   padding: 8px 12px;
   border: 1px solid var(--ra-border);
@@ -525,35 +531,35 @@
   font-family: inherit;
 }
 
-.jd-editor .form-group input:focus,
-.jd-editor .form-group select:focus,
-.jd-editor .form-group textarea:focus {
+#recruitment-assistant-sidebar .jd-editor .form-group input:focus,
+#recruitment-assistant-sidebar .jd-editor .form-group select:focus,
+#recruitment-assistant-sidebar .jd-editor .form-group textarea:focus {
   outline: none;
   border-color: var(--ra-border-focus);
   box-shadow: 0 0 0 2px var(--ra-accent-light);
 }
 
-.jd-editor .form-group textarea {
+#recruitment-assistant-sidebar .jd-editor .form-group textarea {
   resize: vertical;
   min-height: 80px;
 }
 
-.jd-editor .form-row {
+#recruitment-assistant-sidebar .jd-editor .form-row {
   display: flex;
   gap: 12px;
 }
 
-.jd-editor .form-row .form-group {
+#recruitment-assistant-sidebar .jd-editor .form-row .form-group {
   flex: 1;
 }
 
-.editor-actions {
+#recruitment-assistant-sidebar .editor-actions {
   display: flex;
   gap: 8px;
   margin-top: 16px;
 }
 
-.editor-actions button {
+#recruitment-assistant-sidebar .editor-actions button {
   flex: 1;
   padding: 10px;
   border: none;
@@ -564,34 +570,34 @@
   transition: var(--ra-transition);
 }
 
-.editor-actions .save-btn {
+#recruitment-assistant-sidebar .editor-actions .save-btn {
   background: var(--ra-accent);
   color: white;
 }
 
-.editor-actions .save-btn:hover {
+#recruitment-assistant-sidebar .editor-actions .save-btn:hover {
   background: var(--ra-accent-hover);
 }
 
-.editor-actions .cancel-btn {
+#recruitment-assistant-sidebar .editor-actions .cancel-btn {
   background: var(--ra-bg-secondary);
   color: var(--ra-text-primary);
 }
 
-.editor-actions .cancel-btn:hover {
+#recruitment-assistant-sidebar .editor-actions .cancel-btn:hover {
   background: var(--ra-bg-tertiary);
 }
 
 /* ========================================
    候选人列表
    ======================================== */
-.candidate-list {
+#recruitment-assistant-sidebar .candidate-list {
   flex: 1;
   overflow-y: auto;
   padding: 12px 16px;
 }
 
-.list-header {
+#recruitment-assistant-sidebar .list-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -603,13 +609,13 @@
   letter-spacing: 0.05em;
 }
 
-.list-content {
+#recruitment-assistant-sidebar .list-content {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.candidate-card {
+#recruitment-assistant-sidebar .candidate-card {
   background: var(--ra-bg-primary);
   border: 1px solid var(--ra-border);
   border-radius: var(--ra-radius-m);
@@ -618,30 +624,30 @@
   transition: var(--ra-transition);
 }
 
-.candidate-card:hover {
+#recruitment-assistant-sidebar .candidate-card:hover {
   border-color: var(--ra-border-hover);
   box-shadow: var(--ra-shadow-s);
 }
 
-.candidate-card.selected {
+#recruitment-assistant-sidebar .candidate-card.selected {
   border-color: var(--ra-accent);
   background: var(--ra-accent-light);
 }
 
-.candidate-card .card-header {
+#recruitment-assistant-sidebar .candidate-card .card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
 }
 
-.candidate-card .name {
+#recruitment-assistant-sidebar .candidate-card .name {
   font-size: var(--ra-font-ui-medium);
   font-weight: 600;
   color: var(--ra-text-primary);
 }
 
-.candidate-card .card-info {
+#recruitment-assistant-sidebar .candidate-card .card-info {
   display: flex;
   gap: 12px;
   font-size: var(--ra-font-ui-smaller);
@@ -649,16 +655,16 @@
   margin-bottom: 6px;
 }
 
-.candidate-card .card-intention {
+#recruitment-assistant-sidebar .candidate-card .card-intention {
   font-size: var(--ra-font-ui-smaller);
   color: var(--ra-text-secondary);
 }
 
-.candidate-card .card-status {
+#recruitment-assistant-sidebar .candidate-card .card-status {
   margin-top: 8px;
 }
 
-.candidate-card .status {
+#recruitment-assistant-sidebar .candidate-card .status {
   display: inline-block;
   padding: 3px 8px;
   border-radius: 4px;
@@ -666,34 +672,34 @@
   font-weight: 500;
 }
 
-.candidate-card .status.pending {
+#recruitment-assistant-sidebar .candidate-card .status.pending {
   background: var(--ra-bg-secondary);
   color: var(--ra-text-muted);
 }
 
-.candidate-card .status.analyzing,
-.candidate-card .status.sending {
+#recruitment-assistant-sidebar .candidate-card .status.analyzing,
+#recruitment-assistant-sidebar .candidate-card .status.sending {
   background: hsla(220, 90%, 56%, 0.1);
   color: hsl(220, 90%, 56%);
 }
 
-.candidate-card .status.ready {
+#recruitment-assistant-sidebar .candidate-card .status.ready {
   background: var(--ra-success-light);
   color: var(--ra-success);
 }
 
-.candidate-card .status.sent {
+#recruitment-assistant-sidebar .candidate-card .status.sent {
   background: var(--ra-success-light);
   color: var(--ra-success);
 }
 
-.candidate-card .status.error {
+#recruitment-assistant-sidebar .candidate-card .status.error {
   background: var(--ra-error-light);
   color: var(--ra-error);
 }
 
 /* 匹配分数样式 */
-.match-score {
+#recruitment-assistant-sidebar .match-score {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -704,23 +710,23 @@
   font-size: var(--ra-font-ui-small);
 }
 
-.match-score.high {
+#recruitment-assistant-sidebar .match-score.high {
   background: var(--ra-success-light);
   color: var(--ra-success);
 }
 
-.match-score.medium {
+#recruitment-assistant-sidebar .match-score.medium {
   background: var(--ra-warning-light);
   color: var(--ra-warning);
 }
 
-.match-score.low {
+#recruitment-assistant-sidebar .match-score.low {
   background: var(--ra-error-light);
   color: var(--ra-error);
 }
 
 /* 标签样式 */
-.tag {
+#recruitment-assistant-sidebar .tag {
   display: inline-block;
   padding: 3px 8px;
   border-radius: 4px;
@@ -728,17 +734,17 @@
   font-weight: 500;
 }
 
-.tag.positive {
+#recruitment-assistant-sidebar .tag.positive {
   background: var(--ra-success-light);
   color: var(--ra-success);
 }
 
-.tag.negative {
+#recruitment-assistant-sidebar .tag.negative {
   background: var(--ra-error-light);
   color: var(--ra-error);
 }
 
-.tag.neutral {
+#recruitment-assistant-sidebar .tag.neutral {
   background: var(--ra-bg-secondary);
   color: var(--ra-text-muted);
 }
@@ -746,20 +752,20 @@
 /* ========================================
    设置面板
    ======================================== */
-.settings-panel {
+#recruitment-assistant-sidebar .settings-panel {
   flex: 1;
   overflow-y: auto;
   padding: 16px;
 }
 
-.settings-panel h3 {
+#recruitment-assistant-sidebar .settings-panel h3 {
   font-size: var(--ra-font-ui-large);
   font-weight: 600;
   color: var(--ra-text-primary);
   margin: 0 0 16px 0;
 }
 
-.settings-section {
+#recruitment-assistant-sidebar .settings-section {
   background: var(--ra-bg-primary);
   border-radius: var(--ra-radius-m);
   padding: 16px;
@@ -767,7 +773,7 @@
   border: 1px solid var(--ra-border);
 }
 
-.settings-section h4 {
+#recruitment-assistant-sidebar .settings-section h4 {
   font-size: var(--ra-font-ui-small);
   font-weight: 600;
   color: var(--ra-text-primary);
@@ -776,25 +782,25 @@
   border-bottom: 1px solid var(--ra-border);
 }
 
-.settings-section .form-group {
+#recruitment-assistant-sidebar .settings-section .form-group {
   margin-bottom: 12px;
 }
 
-.settings-section .form-group:last-child {
+#recruitment-assistant-sidebar .settings-section .form-group:last-child {
   margin-bottom: 0;
 }
 
-.settings-section label {
+#recruitment-assistant-sidebar .settings-section label {
   display: block;
   font-size: var(--ra-font-ui-smaller);
   color: var(--ra-text-muted);
   margin-bottom: 6px;
 }
 
-.settings-section input[type="text"],
-.settings-section input[type="password"],
-.settings-section input[type="number"],
-.settings-section select {
+#recruitment-assistant-sidebar .settings-section input[type="text"],
+#recruitment-assistant-sidebar .settings-section input[type="password"],
+#recruitment-assistant-sidebar .settings-section input[type="number"],
+#recruitment-assistant-sidebar .settings-section select {
   width: 100%;
   padding: 8px 12px;
   border: 1px solid var(--ra-border);
@@ -806,21 +812,21 @@
   font-family: inherit;
 }
 
-.settings-section input:focus,
-.settings-section select:focus {
+#recruitment-assistant-sidebar .settings-section input:focus,
+#recruitment-assistant-sidebar .settings-section select:focus {
   outline: none;
   border-color: var(--ra-border-focus);
   box-shadow: 0 0 0 2px var(--ra-accent-light);
 }
 
-.settings-section input[type="checkbox"] {
+#recruitment-assistant-sidebar .settings-section input[type="checkbox"] {
   margin-right: 8px;
 }
 
 /* ========================================
    按钮样式
    ======================================== */
-.ra-btn {
+#recruitment-assistant-sidebar .ra-btn {
   padding: 8px 16px;
   border-radius: var(--ra-radius-s);
   font-size: var(--ra-font-ui-small);
@@ -831,33 +837,33 @@
   font-family: inherit;
 }
 
-.ra-btn-primary {
+#recruitment-assistant-sidebar .ra-btn-primary {
   background: var(--ra-accent);
   color: white;
 }
 
-.ra-btn-primary:hover {
+#recruitment-assistant-sidebar .ra-btn-primary:hover {
   background: var(--ra-accent-hover);
 }
 
-.ra-btn-primary:disabled {
+#recruitment-assistant-sidebar .ra-btn-primary:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.ra-btn-secondary {
+#recruitment-assistant-sidebar .ra-btn-secondary {
   background: var(--ra-bg-secondary);
   color: var(--ra-text-primary);
 }
 
-.ra-btn-secondary:hover {
+#recruitment-assistant-sidebar .ra-btn-secondary:hover {
   background: var(--ra-bg-tertiary);
 }
 
 /* ========================================
    加载动画
    ======================================== */
-.ra-loading {
+#recruitment-assistant-sidebar .ra-loading {
   display: inline-block;
   width: 16px;
   height: 16px;
@@ -876,20 +882,20 @@
 /* ========================================
    候选人详情
    ======================================== */
-.candidate-detail {
+#recruitment-assistant-sidebar .candidate-detail {
   flex: 1;
   overflow-y: auto;
   padding: 16px;
 }
 
-.candidate-detail-header {
+#recruitment-assistant-sidebar .candidate-detail-header {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-bottom: 16px;
 }
 
-.candidate-detail-header .back-btn {
+#recruitment-assistant-sidebar .candidate-detail-header .back-btn {
   padding: 8px 12px;
   border: none;
   border-radius: var(--ra-radius-s);
@@ -900,11 +906,11 @@
   transition: var(--ra-transition);
 }
 
-.candidate-detail-header .back-btn:hover {
+#recruitment-assistant-sidebar .candidate-detail-header .back-btn:hover {
   background: var(--ra-bg-tertiary);
 }
 
-.candidate-detail-header h3 {
+#recruitment-assistant-sidebar .candidate-detail-header h3 {
   flex: 1;
   font-size: var(--ra-font-ui-large);
   font-weight: 600;
@@ -912,7 +918,7 @@
   margin: 0;
 }
 
-.candidate-detail-section {
+#recruitment-assistant-sidebar .candidate-detail-section {
   background: var(--ra-bg-primary);
   border-radius: var(--ra-radius-m);
   padding: 16px;
@@ -920,14 +926,14 @@
   border: 1px solid var(--ra-border);
 }
 
-.candidate-detail-section h4 {
+#recruitment-assistant-sidebar .candidate-detail-section h4 {
   font-size: var(--ra-font-ui-small);
   font-weight: 600;
   color: var(--ra-text-primary);
   margin: 0 0 12px 0;
 }
 
-.candidate-detail-section p {
+#recruitment-assistant-sidebar .candidate-detail-section p {
   font-size: var(--ra-font-ui-small);
   color: var(--ra-text-secondary);
   margin: 0;
@@ -935,11 +941,11 @@
 }
 
 /* 详情页增强 */
-.detail-header {
+#recruitment-assistant-sidebar .detail-header {
   margin-bottom: 16px;
 }
 
-.detail-section {
+#recruitment-assistant-sidebar .detail-section {
   background: var(--ra-bg-primary);
   border-radius: var(--ra-radius-m);
   padding: 16px;
@@ -947,14 +953,14 @@
   border: 1px solid var(--ra-border);
 }
 
-.detail-section h3 {
+#recruitment-assistant-sidebar .detail-section h3 {
   font-size: var(--ra-font-ui-large);
   font-weight: 600;
   color: var(--ra-text-primary);
   margin: 0 0 12px 0;
 }
 
-.detail-section .basic-info {
+#recruitment-assistant-sidebar .detail-section .basic-info {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -963,30 +969,30 @@
   margin-bottom: 8px;
 }
 
-.detail-section .school-info {
+#recruitment-assistant-sidebar .detail-section .school-info {
   font-size: var(--ra-font-ui-small);
   color: var(--ra-text-secondary);
 }
 
-.section-header {
+#recruitment-assistant-sidebar .section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 12px;
 }
 
-.section-header h4 {
+#recruitment-assistant-sidebar .section-header h4 {
   font-size: var(--ra-font-ui-medium);
   font-weight: 600;
   color: var(--ra-text-primary);
   margin: 0;
 }
 
-.match-result {
+#recruitment-assistant-sidebar .match-result {
   text-align: center;
 }
 
-.overall-score {
+#recruitment-assistant-sidebar .overall-score {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -995,41 +1001,41 @@
   margin-bottom: 16px;
 }
 
-.overall-score .score {
+#recruitment-assistant-sidebar .overall-score .score {
   font-size: 36px;
   font-weight: 700;
 }
 
-.overall-score .label {
+#recruitment-assistant-sidebar .overall-score .label {
   font-size: var(--ra-font-ui-smaller);
   color: var(--ra-text-muted);
 }
 
-.overall-score.high {
+#recruitment-assistant-sidebar .overall-score.high {
   background: var(--ra-success-light);
 }
 
-.overall-score.high .score {
+#recruitment-assistant-sidebar .overall-score.high .score {
   color: var(--ra-success);
 }
 
-.overall-score.medium {
+#recruitment-assistant-sidebar .overall-score.medium {
   background: var(--ra-warning-light);
 }
 
-.overall-score.medium .score {
+#recruitment-assistant-sidebar .overall-score.medium .score {
   color: var(--ra-warning);
 }
 
-.overall-score.low {
+#recruitment-assistant-sidebar .overall-score.low {
   background: var(--ra-error-light);
 }
 
-.overall-score.low .score {
+#recruitment-assistant-sidebar .overall-score.low .score {
   color: var(--ra-error);
 }
 
-.match-result .tags {
+#recruitment-assistant-sidebar .match-result .tags {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -1037,65 +1043,65 @@
   margin-bottom: 16px;
 }
 
-.recommend-reason,
-.concerns,
-.skill-match {
+#recruitment-assistant-sidebar .recommend-reason,
+#recruitment-assistant-sidebar .concerns,
+#recruitment-assistant-sidebar .skill-match {
   text-align: left;
   margin-bottom: 12px;
 }
 
-.recommend-reason h5,
-.concerns h5,
-.skill-match h5 {
+#recruitment-assistant-sidebar .recommend-reason h5,
+#recruitment-assistant-sidebar .concerns h5,
+#recruitment-assistant-sidebar .skill-match h5 {
   font-size: var(--ra-font-ui-smaller);
   font-weight: 600;
   color: var(--ra-text-primary);
   margin: 0 0 8px 0;
 }
 
-.recommend-reason p {
+#recruitment-assistant-sidebar .recommend-reason p {
   font-size: var(--ra-font-ui-small);
   color: var(--ra-text-secondary);
   line-height: 1.6;
   margin: 0;
 }
 
-.concerns ul {
+#recruitment-assistant-sidebar .concerns ul {
   margin: 0;
   padding-left: 20px;
 }
 
-.concerns li {
+#recruitment-assistant-sidebar .concerns li {
   font-size: var(--ra-font-ui-small);
   color: var(--ra-error);
   margin-bottom: 4px;
 }
 
-.skill-match .matched,
-.skill-match .missing {
+#recruitment-assistant-sidebar .skill-match .matched,
+#recruitment-assistant-sidebar .skill-match .missing {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 8px;
 }
 
-.skill-match .missing span:first-child {
+#recruitment-assistant-sidebar .skill-match .missing span:first-child {
   font-size: var(--ra-font-ui-smaller);
   color: var(--ra-text-muted);
   margin-right: 4px;
 }
 
-.no-result {
+#recruitment-assistant-sidebar .no-result {
   padding: 24px;
   text-align: center;
   color: var(--ra-text-muted);
 }
 
-.detail-actions {
+#recruitment-assistant-sidebar .detail-actions {
   padding: 16px;
 }
 
-.detail-actions .ra-btn {
+#recruitment-assistant-sidebar .detail-actions .ra-btn {
   width: 100%;
 }
 
@@ -1132,7 +1138,7 @@
 /* ========================================
    Toggle 开关样式 (借鉴 Web Clipper)
    ======================================== */
-.toggle-container {
+#recruitment-assistant-sidebar .toggle-container {
   cursor: pointer;
   background: var(--ra-border);
   border-radius: 18px;
@@ -1145,11 +1151,11 @@
   box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.07);
 }
 
-.toggle-container input {
+#recruitment-assistant-sidebar .toggle-container input {
   display: none;
 }
 
-.toggle-container::after {
+#recruitment-assistant-sidebar .toggle-container::after {
   content: "";
   position: absolute;
   background: white;
@@ -1161,18 +1167,18 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
 }
 
-.toggle-container.is-enabled {
+#recruitment-assistant-sidebar .toggle-container.is-enabled {
   background: var(--ra-accent);
 }
 
-.toggle-container.is-enabled::after {
+#recruitment-assistant-sidebar .toggle-container.is-enabled::after {
   transform: translateX(18px);
 }
 
 /* ========================================
    Checkbox 样式 (借鉴 Web Clipper)
    ======================================== */
-input[type="checkbox"] {
+#recruitment-assistant-sidebar input[type="checkbox"] {
   -webkit-appearance: none;
   appearance: none;
   border-radius: var(--ra-radius-s);
@@ -1185,16 +1191,16 @@ input[type="checkbox"] {
   background: var(--ra-bg-primary);
 }
 
-input[type="checkbox"]:hover {
+#recruitment-assistant-sidebar input[type="checkbox"]:hover {
   border-color: var(--ra-border-hover);
 }
 
-input[type="checkbox"]:checked {
+#recruitment-assistant-sidebar input[type="checkbox"]:checked {
   background: var(--ra-accent);
   border-color: var(--ra-accent);
 }
 
-input[type="checkbox"]:checked::after {
+#recruitment-assistant-sidebar input[type="checkbox"]:checked::after {
   content: "";
   position: absolute;
   top: 2px;
@@ -1209,7 +1215,7 @@ input[type="checkbox"]:checked::after {
 /* ========================================
    动画
    ======================================== */
-@keyframes fadeIn {
+@keyframes ra-fadeIn {
   from {
     opacity: 0;
     transform: translateY(8px);
@@ -1220,9 +1226,9 @@ input[type="checkbox"]:checked::after {
   }
 }
 
-.candidate-card,
-.jd-card {
-  animation: fadeIn 0.2s ease;
+#recruitment-assistant-sidebar .candidate-card,
+#recruitment-assistant-sidebar .jd-card {
+  animation: ra-fadeIn 0.2s ease;
 }
 
 /* ========================================
@@ -1233,3 +1239,53 @@ input[type="checkbox"]:checked::after {
     width: 100%;
   }
 }
+
+#recruitment-assistant-sidebar .sidebar-container:not([hidden]) { display:flex; flex-direction:column; height:100%; min-height:0; overflow:auto; }
+#recruitment-assistant-sidebar .sidebar-container[hidden] { display:none; }
+#recruitment-assistant-sidebar .sidebar-container > * { flex-shrink:0; }
+#recruitment-assistant-sidebar .candidate-list, #recruitment-assistant-sidebar .candidate-detail { min-height:0; overflow-y:auto; overflow-wrap:anywhere; flex:1 1 0; }
+#recruitment-assistant-sidebar { --ra-teal:#076b5d; --ra-check:#97510f; --ra-rule:#e0e6ed; }
+@media (prefers-color-scheme: dark) {
+  #recruitment-assistant-sidebar { --ra-teal:#76dec7; --ra-check:#ffc078; --ra-rule:#42494f; }
+}
+#recruitment-assistant-sidebar .collapsed-sidebar { background:#076b5d; border-radius:8px 0 0 8px; }
+#recruitment-assistant-sidebar :focus-visible { outline:2px solid var(--ra-teal); outline-offset:-2px; }
+#recruitment-assistant-sidebar .collapsed-sidebar:focus-visible { outline-color:white; }
+#recruitment-assistant-sidebar .ra-row {
+  width:100%; display:grid; grid-template-columns:minmax(0,1fr);
+  padding:11px 0; gap:4px; border:0; border-top:1px solid var(--ra-rule);
+  background:transparent; color:inherit; font:inherit; font-size:13px;
+  line-height:20px; text-align:left; cursor:pointer;
+}
+#recruitment-assistant-sidebar .ra-row:hover { background:var(--ra-bg-secondary); }
+#recruitment-assistant-sidebar .ra-person, #recruitment-assistant-sidebar .ra-line { display:flex; align-items:center; gap:8px; }
+#recruitment-assistant-sidebar .ra-row span span, #recruitment-assistant-sidebar .ra-person strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#recruitment-assistant-sidebar .ra-person strong { max-width:42%; font-size:15px; }
+#recruitment-assistant-sidebar .ra-person span { color:var(--ra-text-secondary); font-size:12px; }
+#recruitment-assistant-sidebar .ra-person b { margin-left:auto; flex:none; color:var(--ra-teal); }
+#recruitment-assistant-sidebar .ra-line b { flex:0 0 44px; color:var(--ra-teal); font-size:12px; }
+#recruitment-assistant-sidebar .ra-line:last-child b { color:var(--ra-check); }
+
+#recruitment-assistant-sidebar .ra-browser:not([hidden]) { display:flex; flex-direction:column; min-height:0; flex:1 1 0; }
+#recruitment-assistant-sidebar .ra-browser[hidden] { display:none; }
+#recruitment-assistant-sidebar .ra-tools, #recruitment-assistant-sidebar .ra-actions, #recruitment-assistant-sidebar .detail-header { display:flex; align-items:center; gap:6px; justify-content:space-between; }
+#recruitment-assistant-sidebar .ra-tools { padding:8px 10px; flex-wrap:wrap; }
+#recruitment-assistant-sidebar .ra-tools small { margin-left:auto; font-size:12px; }
+#recruitment-assistant-sidebar .ra-tools button, #recruitment-assistant-sidebar .ra-foot button, #recruitment-assistant-sidebar .ra-failure button, #recruitment-assistant-sidebar .back-btn { background:var(--ra-bg-secondary); color:inherit; border:0; border-radius:6px; padding:7px; cursor:pointer; font:inherit; font-size:13px; }
+#recruitment-assistant-sidebar .ra-tools button[aria-pressed=true], #recruitment-assistant-sidebar .back-btn, #recruitment-assistant-sidebar .candidate-detail h4, #recruitment-assistant-sidebar .candidate-detail summary { color:var(--ra-teal); font-weight:600; }
+#recruitment-assistant-sidebar .ra-foot .ra-primary { background:#076b5d; color:white; font-weight:600; flex:1; }
+#recruitment-assistant-sidebar button:disabled { opacity:.6; cursor:default; }
+#recruitment-assistant-sidebar .ra-browser .candidate-list { padding:0 12px; }
+#recruitment-assistant-sidebar .ra-entry { position:relative; border-top:1px solid var(--ra-rule); }
+#recruitment-assistant-sidebar .ra-entry .ra-row { border:0; }
+#recruitment-assistant-sidebar .ra-entry input, #recruitment-assistant-sidebar .ra-finished { position:absolute; top:13px; left:0; width:16px; height:16px; margin:0; accent-color:#076b5d; color:var(--ra-teal); }
+#recruitment-assistant-sidebar .ra-entry input + button .ra-person, #recruitment-assistant-sidebar .ra-finished + button .ra-person { padding-left:23px; }
+#recruitment-assistant-sidebar .ra-foot { padding:10px 12px; border-top:1px solid var(--ra-rule); font-size:13px; line-height:1.7; flex:none; }
+#recruitment-assistant-sidebar .ra-foot small { display:block; font-size:12px; color:var(--ra-teal); }
+#recruitment-assistant-sidebar .ra-foot .ra-actions { margin-top:6px; }
+#recruitment-assistant-sidebar .ra-failure, #recruitment-assistant-sidebar .candidate-detail .ra-question { color:var(--ra-check); }
+#recruitment-assistant-sidebar .ra-failure { padding-bottom:8px; font-size:13px; }
+#recruitment-assistant-sidebar .ra-quote { margin:10px 0; padding:10px; border-radius:8px; background:var(--ra-accent-light); }
+#recruitment-assistant-sidebar .candidate-detail h4, #recruitment-assistant-sidebar .candidate-detail summary { margin:12px 0 5px; font-size:14px; }
+#recruitment-assistant-sidebar .candidate-detail summary { cursor:pointer; }
+#recruitment-assistant-sidebar .candidate-detail p { line-height:1.65; margin:4px 0; }

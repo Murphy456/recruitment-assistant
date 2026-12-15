@@ -66,9 +66,11 @@ export function quickMatch(resume: Partial<ResumeData>, jd: JDProfile): QuickMat
  */
 export async function detailedMatch(
   resume: ResumeData,
-  jd: JDProfile
+  jd: JDProfile,
+  isCurrent: () => boolean = () => true
 ): Promise<MatchResult> {
   const stored = await chrome.storage.local.get('settings');
+  if (!isCurrent()) throw new Error('分析上下文已变更');
   const settings = mergeSettings(stored.settings);
   const prompt = settings.privacy.enableSanitization
     ? removeSensitiveInfo(buildMatchPrompt(sanitizeResume(resume), jd))
